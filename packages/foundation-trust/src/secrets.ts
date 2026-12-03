@@ -29,6 +29,11 @@ export const SECRET_ENV_NAMES = {
   confluenceBaseUrl: "CONFLUENCE_BASE_URL",
   confluenceEmail: "CONFLUENCE_EMAIL",
   confluenceApiToken: "CONFLUENCE_API_TOKEN",
+  /** Local signed-dev HMAC (optional when DEV_AUTH=1). */
+  devAuthSecret: "DEV_AUTH_SECRET",
+  clerkSecretKey: "CLERK_SECRET_KEY",
+  auth0Domain: "AUTH0_DOMAIN",
+  auth0Audience: "AUTH0_AUDIENCE",
 } as const;
 
 export type SecretEnvName =

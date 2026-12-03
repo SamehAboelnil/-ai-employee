@@ -49,7 +49,58 @@ pnpm --filter @ai-employee/portal dev    # :3000
 | S3 mock | http://localhost:9090 (adobe/s3mock; unused by chat path) |
 
 Demo office ID: `11111111-1111-4111-8111-111111111111`  
-Employee: **Alex** (role switcher: Customer · Office Admin · Ops)
+Employee: **Alex**
+
+## Auth + roles (local, no Clerk)
+
+Default `.env`: `AUTH_MODE=dev` + `DEV_AUTH=1`. No Clerk/Auth0 account needed.
+
+| Role | Header value | Portal sees | API can |
+| --- | --- | --- | --- |
+| **Customer** | `customer` | Chat only | Chat + read employee chrome |
+| **Office Admin** | `office_admin` | Hire · KB · Chat · Live · Audit | Hire, sync, takeover, audit (no `auth.impersonation`) |
+| **Ops** | `ops` | Same ops shell + platform list | All admin + `/v1/platform/offices` + full audit |
+
+### Switch roles in the portal
+
+Header **role switcher** (`Customer` · `Office Admin` · `Ops`) sets `x-ai-employee-role` on every API call and filters the rail. Choice persists in `localStorage` (`ai-employee.portal.role`).
+
+### Switch roles via curl
+
+```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+
+# Customer chat
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: customer' \
+  -d '{"message":"What are your office hours?"}' | jq .
+
+# Customer blocked from hire
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: customer' \
+  -d '{"name":"Nope"}' \
+  "http://localhost:3001/v1/offices/$OFFICE/employee"
+# → 403
+
+# Ops platform list
+curl -s -H 'x-ai-employee-role: ops' \
+  "http://localhost:3001/v1/platform/offices" | jq .
+```
+
+### Signed-dev header (optional)
+
+When you want HMAC instead of trusting the plain role header (`DEV_AUTH=0` + `DEV_AUTH_SECRET=…`):
+
+```bash
+# Payload is base64url(JSON).hmac — helper lives in @ai-employee/foundation-trust (signDevAuth)
+# Header: x-ai-employee-dev-auth: <token>
+```
+
+### Clerk / Auth0 seam
+
+Set `AUTH_MODE=clerk` (+ `CLERK_SECRET_KEY`) or `AUTH_MODE=auth0` (+ `AUTH0_DOMAIN` / `AUTH0_AUDIENCE`) when wiring production AuthN. Providers live in `@ai-employee/foundation-trust` (`createAuthProvider`). JWT verify is intentionally not wired yet — local stays on `dev`.
 
 ## Demo script (portal + curls)
 
@@ -62,6 +113,7 @@ Expect grounded reply + citation chips from the handbook.
 OFFICE=11111111-1111-4111-8111-111111111111
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: customer' \
   -d '{"message":"What are your office hours?"}' | jq .
 ```
 
@@ -72,6 +124,7 @@ Ask something outside the handbook (portal or curl):
 ```bash
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: customer' \
   -d '{"message":"What is the CEO sandwich preference xyzzy?"}' | jq .
 ```
 
@@ -86,8 +139,10 @@ Expect `outcome: "refused"` (or `escalated` if `AGENT_EMPTY_RETRIEVE_POLICY=esca
 CASE=<caseId from chat>
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/takeover" \
   -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
   -d '{"actor":"office-admin"}' | jq .
-curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
+curl -s -H 'x-ai-employee-role: office_admin' \
+  "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 ```
 
 ### D. SMS / email stubs (second channel; no vendor secrets)
@@ -254,7 +309,7 @@ Full details: **[docs/evals.md](./evals.md)**.
 | SMS | Twilio webhook + stub send; sandbox when `TWILIO_*` + `SMS_MODE` (see §F) |
 | Email | Postmark/SES-shaped webhook; stub or SMTP→Mailpit (see §G) |
 | WhatsApp | Stub unless `TWILIO_*` + `WHATSAPP_MODE=sandbox` (see §E) |
-| Auth | Demo role switcher (Clerk/Auth0 later) |
+| Auth | `DEV_AUTH=1` + role header / portal switcher (Clerk/Auth0 seam ready) |
 | Worker | Outbox poll stub (idle) |
 | Case/audit runtime | In-memory writers (schema migrated in Postgres for later) |
 | TrustPlane | Webhook verify + replay helpers; LLM redaction; in-memory cost meters — see [trust-plane.md](./trust-plane.md) |
@@ -291,14 +346,17 @@ OFFICE=11111111-1111-4111-8111-111111111111
 # Register + sync (mock client — no network)
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources" \
   -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
   -d '{"type":"confluence","config":{"spaceKey":"HANDBOOK","title":"Demo Confluence"}}' | jq .
 
 SRC=<id from above>
-curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources/$SRC/sync" | jq .
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources/$SRC/sync" \
+  -H 'x-ai-employee-role: office_admin' | jq .
 
 # Preview vector retrieve (ingested chunks; chat still uses fixture unless KB_MODE=vector)
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/search" \
   -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
   -d '{"query":"office hours Sydney"}' | jq .
 ```
 

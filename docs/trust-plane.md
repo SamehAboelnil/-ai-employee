@@ -69,14 +69,27 @@ Schema table `cost_meters` (+ `messages` column) is ready for later persistence;
 | Anthropic (via Bedrock) | Claude inference | AU Bedrock | Direct Anthropic API = non-AU fallback only |
 | Twilio | SMS / WhatsApp sandbox | Global CPaaS; content transit | Optional for M0 demo |
 | Postmark (or SES) | Transactional email | Confirm before pilot | Stub locally via Mailpit |
-| Clerk or Auth0 | Portal AuthN | Confirm region/data residency | Not required for Compose demo |
+| Clerk or Auth0 | Portal AuthN (`AUTH_MODE=clerk\|auth0`) | Confirm region/data residency | Local uses `DEV_AUTH=1` + role header |
 | Sentry (optional) | Error telemetry | Confirm | Off by default |
 | OpenTelemetry → CloudWatch | Metrics/logs | `ap-southeast-2` | Rough meters in-app for M0 |
 
 Update this stub before any external pilot; every row needs an explicit region decision.
+
+## Portal RBAC (office routes)
+
+Office REST routes require an `AuthPrincipal` from `createAuthProvider`:
+
+| Mode | How |
+| --- | --- |
+| `AUTH_MODE=dev` / `DEV_AUTH=1` | `x-ai-employee-role: customer\|office_admin\|ops` |
+| Signed-dev | `x-ai-employee-dev-auth` HMAC (`DEV_AUTH_SECRET`) |
+| `AUTH_MODE=clerk` / `auth0` | Bearer JWT seam (verify not wired; fails closed) |
+
+Unauthorized role actions return **403** (e.g. customer → takeover / hire / audit). Webhooks stay public + signature. Details: [local-dev.md](./local-dev.md).
 
 ## Out of scope (this lane)
 
 - Live Secrets Manager / KMS clients (naming + Compose path only)
 - Hard cost caps / billing
 - Property / PMS / arrears
+- Live Clerk/Auth0 JWT verify (seam only)

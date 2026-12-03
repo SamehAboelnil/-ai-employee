@@ -3,9 +3,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchEmployee,
+  setApiRole,
   type Employee,
   type PortalRole,
 } from "@/lib/api";
+import {
+  loadStoredRole,
+  persistRole,
+  PORTAL_ROLES,
+  ROLE_LANDING,
+  ROLE_SCREENS,
+  roleLabel,
+} from "@/lib/auth";
 import { AuditScreen } from "@/components/screens/AuditScreen";
 import { ChatScreen } from "@/components/screens/ChatScreen";
 import { HireScreen } from "@/components/screens/HireScreen";
@@ -14,18 +23,12 @@ import { LiveScreen } from "@/components/screens/LiveScreen";
 
 type Screen = "hire" | "kb" | "chat" | "live" | "audit";
 
-const ROLE_LANDING: Record<PortalRole, Screen> = {
-  customer: "chat",
-  admin: "hire",
-  ops: "live",
-};
-
-const RAIL: { id: Screen; label: string; roles: PortalRole[] }[] = [
-  { id: "hire", label: "Hire / Connect", roles: ["admin", "ops"] },
-  { id: "kb", label: "KB Sync", roles: ["admin", "ops"] },
-  { id: "chat", label: "Chat", roles: ["customer", "admin", "ops"] },
-  { id: "live", label: "Live", roles: ["admin", "ops"] },
-  { id: "audit", label: "Audit", roles: ["admin", "ops"] },
+const RAIL: { id: Screen; label: string }[] = [
+  { id: "hire", label: "Hire / Connect" },
+  { id: "kb", label: "KB Sync" },
+  { id: "chat", label: "Chat" },
+  { id: "live", label: "Live" },
+  { id: "audit", label: "Audit" },
 ];
 
 const LOOP = [
@@ -48,6 +51,15 @@ export function PortalShell() {
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [caseId, setCaseId] = useState<string | undefined>();
   const [auditHighlight, setAuditHighlight] = useState<string | undefined>();
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const stored = loadStoredRole();
+    setRole(stored);
+    setApiRole(stored);
+    setScreen(ROLE_LANDING[stored]);
+    setHydrated(true);
+  }, []);
 
   const refreshEmployee = useCallback(() => {
     void fetchEmployee()
@@ -56,23 +68,27 @@ export function PortalShell() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated) return;
     refreshEmployee();
-  }, [refreshEmployee]);
+  }, [hydrated, refreshEmployee, role]);
 
   function switchRole(next: PortalRole) {
     setRole(next);
+    setApiRole(next);
+    persistRole(next);
     setScreen(ROLE_LANDING[next]);
   }
 
   const railItems = useMemo(
-    () => RAIL.filter((r) => r.roles.includes(role)),
+    () => RAIL.filter((r) => ROLE_SCREENS[role].includes(r.id)),
     [role],
   );
 
   const loopOn = useMemo(() => {
     const hasCase = Boolean(caseId);
     const paused = employee?.status === "paused";
-    const healthy = employee?.status === "on_duty" || employee?.status === "paused";
+    const healthy =
+      employee?.status === "on_duty" || employee?.status === "paused";
     return {
       setup: screen === "hire" || Boolean(employee),
       ready: healthy,
@@ -87,6 +103,8 @@ export function PortalShell() {
     setAuditHighlight(highlightType);
     setScreen("audit");
   }
+
+  const canOps = role === "office_admin" || role === "ops";
 
   return (
     <div className="app-shell">
@@ -124,13 +142,7 @@ export function PortalShell() {
       <div className="main">
         <header className="topbar">
           <div className="role-switch" role="group" aria-label="Role switcher">
-            {(
-              [
-                ["customer", "Customer"],
-                ["admin", "Office Admin"],
-                ["ops", "Ops"],
-              ] as const
-            ).map(([id, label]) => (
+            {PORTAL_ROLES.map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
@@ -142,12 +154,10 @@ export function PortalShell() {
             ))}
           </div>
           <div className="viewing-as">
-            Viewing as:{" "}
-            {role === "customer"
-              ? "Customer"
-              : role === "admin"
-                ? "Office Admin"
-                : "Ops"}
+            Viewing as: {roleLabel(role)}
+            <span className="quiet" style={{ marginLeft: "0.5rem" }}>
+              (DEV_AUTH)
+            </span>
           </div>
         </header>
 
@@ -163,7 +173,7 @@ export function PortalShell() {
         ) : null}
 
         <div className="content">
-          {screen === "hire" ? (
+          {screen === "hire" && canOps ? (
             <HireScreen
               onSaved={() => {
                 refreshEmployee();
@@ -171,14 +181,14 @@ export function PortalShell() {
               }}
             />
           ) : null}
-          {screen === "kb" ? <KbSyncScreen /> : null}
+          {screen === "kb" && canOps ? <KbSyncScreen /> : null}
           {screen === "chat" ? (
             <ChatScreen
               employeeName={employee?.name ?? "Alex"}
               onCaseOpened={setCaseId}
             />
           ) : null}
-          {screen === "live" && (role === "admin" || role === "ops") ? (
+          {screen === "live" && canOps ? (
             <LiveScreen
               caseId={caseId}
               onCaseChange={setCaseId}
@@ -186,7 +196,7 @@ export function PortalShell() {
               role={role}
             />
           ) : null}
-          {screen === "audit" && (role === "admin" || role === "ops") ? (
+          {screen === "audit" && canOps ? (
             <AuditScreen
               caseId={caseId}
               highlightType={auditHighlight}
