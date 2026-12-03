@@ -11,7 +11,7 @@ Locked stack: TypeScript (Node 22) · Fastify `api` · worker · Next.js `portal
 3. ToolBus stays five tools.  
 4. Portal stays thin.  
 5. Zero domain packs enabled.  
-6. WhatsApp may slip; SMS+email+portal still exit. Spike notes: [docs/whatsapp-bsp-spike.md](docs/whatsapp-bsp-spike.md) (Twilio recommended; **stub only** — no live WA without credentials).
+6. WhatsApp may slip; SMS+email+portal still exit. Twilio sandbox optional: [docs/whatsapp-bsp-spike.md](docs/whatsapp-bsp-spike.md) + [docs/local-dev.md](docs/local-dev.md) §E (stub when `TWILIO_*` unset).
 
 ## Quick start (local — proven path)
 

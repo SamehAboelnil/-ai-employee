@@ -62,3 +62,49 @@ export function signWebhookBody(
   const digest = createHmac("sha256", secret).update(body).digest("hex");
   return `${opts?.prefix ?? "sha256="}${digest}`;
 }
+
+export type VerifyTwilioRequestArgs = {
+  authToken: string;
+  /** Value of the X-Twilio-Signature header. */
+  signature?: string;
+  /** Absolute webhook URL Twilio POSTed to (scheme + host + path + query). */
+  url: string;
+  /** Form fields (or JSON body keys as strings) included in the signature. */
+  params: Record<string, string>;
+};
+
+/**
+ * Twilio request validation (HMAC-SHA1 over URL + sorted POST params, Base64).
+ * See https://www.twilio.com/docs/usage/security#validating-requests
+ * Local/dev: callers should skip when TWILIO_AUTH_TOKEN is unset.
+ */
+export function verifyTwilioRequest(args: VerifyTwilioRequestArgs): boolean {
+  if (!args.signature) return false;
+  const expected = signTwilioRequest({
+    authToken: args.authToken,
+    url: args.url,
+    params: args.params,
+  });
+  try {
+    const a = Buffer.from(args.signature, "utf8");
+    const b = Buffer.from(expected, "utf8");
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+/** Build an X-Twilio-Signature value for fixtures / local inject. */
+export function signTwilioRequest(args: {
+  authToken: string;
+  url: string;
+  params: Record<string, string>;
+}): string {
+  const data = Object.keys(args.params)
+    .sort()
+    .reduce((acc, key) => acc + key + args.params[key], args.url);
+  return createHmac("sha1", args.authToken)
+    .update(Buffer.from(data, "utf-8"))
+    .digest("base64");
+}

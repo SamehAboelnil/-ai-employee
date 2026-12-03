@@ -106,6 +106,61 @@ curl -s -X POST "http://localhost:3001/v1/webhooks/postmark" \
 
 Outbound SMS/email adapters log stub sends (no Twilio/Postmark/SES calls without secrets).
 
+### E. Twilio WhatsApp sandbox (optional)
+
+Requires a Twilio account with **Try WhatsApp / Sandbox** enabled. No live Meta WABA needed. Keep `WHATSAPP_MODE=stub` and omit `TWILIO_*` for CI / everyday local — Hire stays **stub**.
+
+1. **Fill env** (`.env`):
+
+```bash
+WHATSAPP_MODE=sandbox
+WHATSAPP_PROVIDER=twilio-whatsapp
+TWILIO_ACCOUNT_SID=ACxxxxxxxx
+TWILIO_AUTH_TOKEN=your_auth_token
+TWILIO_WHATSAPP_FROM=whatsapp:+14155238886   # Console sandbox number
+# Must match the public URL Twilio POSTs to (for X-Twilio-Signature):
+PUBLIC_WEBHOOK_BASE_URL=https://YOUR_SUBDOMAIN.ngrok-free.app
+```
+
+2. **Tunnel → local API** (pick one):
+
+```bash
+# ngrok
+ngrok http 3001
+# cloudflared
+cloudflared tunnel --url http://localhost:3001
+```
+
+Copy the HTTPS origin into `PUBLIC_WEBHOOK_BASE_URL` (no trailing slash). Restart the API after changing `.env`.
+
+3. **Twilio Console → Messaging → Try it out → WhatsApp**  
+   Sandbox settings → **When a message comes in**:
+
+```text
+https://YOUR_SUBDOMAIN.ngrok-free.app/v1/webhooks/twilio-whatsapp
+```
+
+Method: `HTTP POST`. (Alias path `/v1/webhooks/whatsapp` also resolves.)
+
+4. **Join the sandbox** from your handset: send the Console join code (e.g. `join <keyword>`) to the sandbox number.
+
+5. **Test inbound** — text a handbook FAQ (e.g. office hours). Expect API 200 + agent turn; outbound reply uses Twilio Messages API when credentials are set.
+
+Unsigned local inject (no Twilio; `TWILIO_AUTH_TOKEN` unset so signature is skipped):
+
+```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+curl -s -X POST "http://localhost:3001/v1/webhooks/twilio-whatsapp" \
+  -H 'content-type: application/x-www-form-urlencoded' \
+  --data-urlencode "MessageSid=SMlocal-wa-1" \
+  --data-urlencode "From=whatsapp:+61400000000" \
+  --data-urlencode "To=whatsapp:+14155238886" \
+  --data-urlencode "Body=What are your office hours?" \
+  --data-urlencode "OfficeId=$OFFICE" | jq .
+```
+
+Hire → **Save & sync** marks WhatsApp **sandbox** when all three `TWILIO_*` vars are present, else **stub**. Do not claim a customer production number until WABA + templates are live (`WHATSAPP_MODE=live` → Hire **connected**).
+
 ## Automated smoke (no AWS)
 
 ```bash
@@ -138,7 +193,7 @@ Full details: **[docs/evals.md](./evals.md)**.
 | KB store | In-memory (`KB_STORE=memory`); set `postgres` after migrate for pgvector |
 | SMS | Twilio-shaped webhook + stub send |
 | Email | Postmark-shaped webhook + stub send |
-| WhatsApp | Spike stub only |
+| WhatsApp | Stub unless `TWILIO_*` + `WHATSAPP_MODE=sandbox` (see §E) |
 | Auth | Demo role switcher (Clerk/Auth0 later) |
 | Worker | Outbox poll stub (idle) |
 | Case/audit runtime | In-memory writers (schema migrated in Postgres for later) |
