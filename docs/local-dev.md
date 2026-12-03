@@ -116,6 +116,18 @@ pnpm smoke
 
 Uses `LLM_MODE=mock` and `KB_MODE=fixture` by default.
 
+## Grounding eval (golden set, no AWS)
+
+Offline cite-or-refuse checks against the fixture handbook + mock LLM (no API process):
+
+```bash
+pnpm --filter @ai-employee/foundation-agent... build
+pnpm eval
+# or: make eval
+```
+
+Full details: **[docs/evals.md](./evals.md)**.
+
 ## What is stubbed locally
 
 | Concern | Local default |
@@ -149,4 +161,5 @@ Then register/sync upload sources via `/v1/offices/:officeId/knowledge/*` (see r
 | `make migrate` | Apply SQL migrations |
 | `make proto` | Migrate + seed/sanity handbook |
 | `make smoke` | Happy-path smoke without AWS |
+| `make eval` | Golden grounding set (fixture KB + mock LLM) |
 | `make test` / `typecheck` / `check-forbidden` | CI-equivalent checks |

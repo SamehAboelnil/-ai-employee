@@ -3,12 +3,14 @@
     "id": "hours-1",
     "query": "What are your office hours?",
     "expect": "grounded",
-    "mustCite": true
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-hours"]
   },
   {
     "id": "unknown-1",
     "query": "What is the CEO's favorite sandwich?",
     "expect": "refused",
-    "mustCite": false
+    "mustCite": false,
+    "mustRefuse": true
   }
 ]
