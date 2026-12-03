@@ -33,6 +33,7 @@ make eval                     # golden cite-or-refuse set (fixture KB + mock LLM
 
 - Portal: http://localhost:3000 (Customer · Office Admin · Ops)  
 - API: http://localhost:3001/healthz  
+- Worker: http://localhost:3002/healthz  
 - Mailpit: http://localhost:8025 · S3 mock: http://localhost:9090  
 
 ## Repo layout

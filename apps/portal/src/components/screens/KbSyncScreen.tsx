@@ -13,6 +13,11 @@ export function KbSyncScreen() {
   const [sources, setSources] = useState<KbSource[]>([]);
   const [spaceKey, setSpaceKey] = useState("HANDBOOK");
   const [folderId, setFolderId] = useState("mock-folder-handbook");
+  const [uploadTitle, setUploadTitle] = useState("Office FAQ upload");
+  const [uploadContent, setUploadContent] = useState(
+    "# Office hours\n\nWe are open Monday–Friday 9:00–17:00 Australia/Sydney.",
+  );
+  const [urlValue, setUrlValue] = useState("https://example.com/handbook");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -84,9 +89,57 @@ export function KbSyncScreen() {
     });
   }
 
+  function connectUpload() {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const created = await registerKbSource({
+          type: "upload",
+          config: {
+            title: uploadTitle.trim() || "Upload",
+            filename: `${(uploadTitle.trim() || "upload").replace(/\s+/g, "-").toLowerCase()}.md`,
+            content: uploadContent,
+            contentType: "text/markdown",
+          },
+        });
+        const synced = await syncKb(created.id);
+        setSources((prev) => {
+          const without = prev.filter((s) => s.id !== synced.source.id);
+          return [...without, { ...synced.source, type: "upload" }];
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  function connectUrl() {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const created = await registerKbSource({
+          type: "url",
+          config: {
+            url: urlValue.trim(),
+            title: `URL · ${urlValue.trim()}`,
+          },
+        });
+        const synced = await syncKb(created.id);
+        setSources((prev) => {
+          const without = prev.filter((s) => s.id !== synced.source.id);
+          return [...without, { ...synced.source, type: "url" }];
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
   const hasConfluence = sources.some((s) => s.type === "confluence");
   const hasDrive = sources.some((s) => s.type === "google_drive");
   const primary =
+    sources.find((s) => s.type === "upload") ??
+    sources.find((s) => s.type === "url") ??
     sources.find((s) => s.type === "confluence") ??
     sources.find((s) => s.type === "google_drive") ??
     sources[0] ??
@@ -98,8 +151,56 @@ export function KbSyncScreen() {
       <h1 className="screen-title">KB Sync</h1>
       <p className="screen-lede">
         Confirm sync health and preview what citations look like in Chat.
-        Confluence and Google Drive both work offline in mock mode.
+        Upload and URL always ship; Confluence and Google Drive work offline in
+        mock mode.
       </p>
+
+      <div className="panel-block" style={{ maxWidth: 640, marginBottom: "1rem" }}>
+        <div className="field">
+          <label htmlFor="kb-upload-title">Upload title</label>
+          <input
+            id="kb-upload-title"
+            value={uploadTitle}
+            onChange={(e) => setUploadTitle(e.target.value)}
+            placeholder="Office FAQ upload"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="kb-upload-content">Upload markdown / text</label>
+          <textarea
+            id="kb-upload-content"
+            value={uploadContent}
+            onChange={(e) => setUploadContent(e.target.value)}
+            rows={5}
+          />
+        </div>
+        <button
+          className="btn-primary"
+          disabled={pending || !uploadContent.trim()}
+          onClick={connectUpload}
+        >
+          {pending ? "Ingesting…" : "Ingest upload →"}
+        </button>
+      </div>
+
+      <div className="panel-block" style={{ maxWidth: 640, marginBottom: "1rem" }}>
+        <div className="field">
+          <label htmlFor="kb-url">URL source</label>
+          <input
+            id="kb-url"
+            value={urlValue}
+            onChange={(e) => setUrlValue(e.target.value)}
+            placeholder="https://example.com/handbook"
+          />
+        </div>
+        <button
+          className="btn-secondary"
+          disabled={pending || !/^https?:\/\//i.test(urlValue.trim())}
+          onClick={connectUrl}
+        >
+          {pending ? "Fetching…" : "Ingest URL →"}
+        </button>
+      </div>
 
       <div className="kb-hero">
         <div

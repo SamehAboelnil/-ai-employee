@@ -249,7 +249,33 @@ async function runChecks() {
     );
   }
 
-  // 5) KB sources list (portal-compatible)
+  // 4b) Email stub webhook — third channel path (multi-channel smoke)
+  const email = await json(
+    await fetch(`${BASE}/v1/webhooks/postmark`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        MessageID: `pm-smoke-${Date.now()}`,
+        From: "smoke@example.com",
+        Subject: "Hours",
+        TextBody: "What are your office hours?",
+        OfficeId: OFFICE,
+      }),
+    }),
+  );
+  if (email.deduped === true) {
+    fail("unexpected dedupe on unique email MessageID", email);
+  } else if (!email.ok) {
+    fail("email webhook failed", email);
+  } else if (email.outcome && email.outcome !== "grounded") {
+    fail("email webhook expected grounded FAQ", email);
+  } else {
+    console.log(
+      `OK email webhook stub — outcome=${email.outcome ?? "accepted"} case=${email.caseId}`,
+    );
+  }
+
+  // 5) KB sources list (portal-compatible) + upload ingest register/sync
   const kb = await json(
     await fetch(`${BASE}/v1/offices/${OFFICE}/knowledge/sources`, {
       headers: roleHeaders("office_admin"),
@@ -263,11 +289,115 @@ async function runChecks() {
     console.log(`OK kb sources — ${kb.sources[0].filename}`);
   }
 
+  const uploadReg = await fetch(`${BASE}/v1/offices/${OFFICE}/knowledge/sources`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...roleHeaders("office_admin"),
+    },
+    body: JSON.stringify({
+      type: "upload",
+      config: {
+        title: "Smoke upload",
+        filename: "smoke-upload.md",
+        content:
+          "# Smoke FAQ\n\nOffice hours for smoke ingest are Monday–Friday 9–17.",
+      },
+    }),
+  });
+  const uploadBody = await json(uploadReg);
+  if (uploadReg.status !== 201 || !uploadBody.id) {
+    fail("upload register failed", uploadBody);
+  } else {
+    const synced = await json(
+      await fetch(
+        `${BASE}/v1/offices/${OFFICE}/knowledge/sources/${uploadBody.id}/sync`,
+        {
+          method: "POST",
+          headers: roleHeaders("office_admin"),
+        },
+      ),
+    );
+    if (!synced.ok || synced.source?.status !== "healthy") {
+      fail("upload sync not healthy", synced);
+    } else {
+      console.log(
+        `OK upload ingest — source=${uploadBody.id} chunks=${synced.source?.chunkCount ?? synced.report?.chunks}`,
+      );
+    }
+  }
+
+  // 6) Activity SSE stream (snapshot event)
+  const sse = await fetch(
+    `${BASE}/v1/offices/${OFFICE}/cases/${caseId}/activity/stream`,
+    {
+      headers: {
+        Accept: "text/event-stream",
+        ...roleHeaders("office_admin"),
+      },
+    },
+  );
+  if (!sse.ok || !sse.body) {
+    fail("activity SSE failed to open", await sse.text());
+  } else {
+    const reader = sse.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let sawSnapshot = false;
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !sawSnapshot) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      if (buf.includes("event: snapshot")) {
+        sawSnapshot = true;
+        break;
+      }
+    }
+    try {
+      await reader.cancel();
+    } catch {
+      // ignore
+    }
+    if (!sawSnapshot) {
+      fail("activity SSE missing snapshot event", buf.slice(0, 400));
+    } else {
+      console.log("OK activity SSE snapshot");
+    }
+  }
+
+  // 7) HITL release after takeover
+  const release = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/release`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("office_admin"),
+      },
+      body: JSON.stringify({ actor: "office-admin" }),
+    }),
+  );
+  if (!release.ok) {
+    fail("release failed", release);
+  } else {
+    const auditAfter = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`, {
+        headers: roleHeaders("office_admin"),
+      }),
+    );
+    const afterTypes = (auditAfter.events ?? []).map((e) => e.type);
+    if (!afterTypes.includes("hitl.release")) {
+      fail("audit missing hitl.release", afterTypes);
+    } else {
+      console.log("OK hitl.release in audit");
+    }
+  }
+
   if (process.exitCode) {
     console.error("\nM0 smoke FAILED");
   } else {
     console.log(
-      "\nM0 smoke PASSED (mock LLM, fixture KB, stub SMS; Case/audit via healthz.persistence)",
+      "\nM0 smoke PASSED (mock LLM, fixture KB, portal+SMS+email, upload, SSE; Case/audit via healthz.persistence)",
     );
   }
 }

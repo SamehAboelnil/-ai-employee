@@ -5,7 +5,9 @@ import {
   fetchActivity,
   fetchCase,
   listCases,
+  releaseCase,
   sendHumanMessage,
+  subscribeActivityStream,
   takeover,
   type ActivityEvent,
   type CaseDetail,
@@ -51,11 +53,51 @@ export function LiveScreen({
 
   useEffect(() => {
     if (!caseId) return;
-    void refresh(caseId).catch((err) => setError(String(err)));
-    const t = setInterval(() => {
-      void refresh(caseId).catch(() => undefined);
-    }, 2500);
-    return () => clearInterval(t);
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let stopStream: (() => void) | undefined;
+    let usePoll = false;
+
+    const startPoll = () => {
+      if (poll) return;
+      usePoll = true;
+      void refresh(caseId).catch((err) => setError(String(err)));
+      poll = setInterval(() => {
+        void refresh(caseId).catch(() => undefined);
+      }, 2500);
+    };
+
+    void fetchCase(caseId)
+      .then((c) => setDetail(c))
+      .catch((err) => setError(String(err)));
+
+    stopStream = subscribeActivityStream(caseId, {
+      onSnapshot: (events) => setActivity(events),
+      onEvent: (event) =>
+        setActivity((prev) => {
+          if (event.id && prev.some((e) => e.id === event.id)) return prev;
+          return [...prev, event];
+        }),
+      onError: () => {
+        if (!usePoll) startPoll();
+      },
+    });
+
+    // Safety net if SSE never delivers a snapshot.
+    const fallback = setTimeout(() => {
+      if (!usePoll) {
+        void fetchActivity(caseId)
+          .then((a) => {
+            if (a.events.length) setActivity(a.events);
+          })
+          .catch(() => startPoll());
+      }
+    }, 4000);
+
+    return () => {
+      clearTimeout(fallback);
+      stopStream?.();
+      if (poll) clearInterval(poll);
+    };
   }, [caseId, refresh]);
 
   const paused = Boolean(detail?.case.takenOverBy);
@@ -68,6 +110,18 @@ export function LiveScreen({
     startTransition(async () => {
       try {
         await takeover(caseId, role === "ops" ? "ops" : "office-admin");
+        await refresh(caseId);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  function doRelease() {
+    if (!caseId) return;
+    startTransition(async () => {
+      try {
+        await releaseCase(caseId, role === "ops" ? "ops" : "office-admin");
         await refresh(caseId);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -206,6 +260,14 @@ export function LiveScreen({
                       onClick={sendHuman}
                     >
                       Send as human
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      style={{ marginLeft: "0.5rem" }}
+                      disabled={pending}
+                      onClick={doRelease}
+                    >
+                      Release to AI
                     </button>
                   </div>
                 )}

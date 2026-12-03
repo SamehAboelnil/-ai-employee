@@ -53,7 +53,7 @@ Optional: `mustRefuse`, `expectedDocumentIds`, `emptyRetrievePolicy` (`refuse` \
 
 ## CI note
 
-Harness ships in M0. **Hard fail-gate in CI is deferred to M1-F** (build spec). Run locally before merging agent/prompt/KB changes.
+**M1-F:** `.github/workflows/ci.yml` runs `pnpm eval` after `pnpm test` and **fails the build** on any golden regression. Still fixture KB + mock LLM — no Docker/AWS.
 
 ## Related
 
