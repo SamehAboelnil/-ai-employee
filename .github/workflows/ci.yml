@@ -42,3 +42,18 @@ jobs:
         run: terraform init -backend=false
       - name: terraform validate
         run: terraform validate
+
+  # Dockerfile presence + lite lint + api image smoke — no AWS / no ECR push.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dockerfiles present
+        run: |
+          test -f apps/api/Dockerfile
+          test -f apps/worker/Dockerfile
+          test -f apps/portal/Dockerfile
+      - name: hadolint-lite
+        run: bash scripts/hadolint-lite.sh
+      - name: Build api (smoke)
+        run: docker build -f apps/api/Dockerfile -t ai-employee-api:ci .

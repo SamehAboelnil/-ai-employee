@@ -58,22 +58,28 @@ variable "db_multi_az" {
   default     = false
 }
 
-variable "container_image_api" {
-  description = "Container image for the Fastify API (placeholder until ECR publishes)."
+variable "container_image_tag" {
+  description = "Tag appended to module.ecr repository URLs when container_image_* overrides are empty."
   type        = string
-  default     = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+  default     = "latest"
+}
+
+variable "container_image_api" {
+  description = "Optional full image URI for the Fastify API. Empty = ECR repo ai-employee-api:<tag>."
+  type        = string
+  default     = null
 }
 
 variable "container_image_worker" {
-  description = "Container image for the worker."
+  description = "Optional full image URI for the worker. Empty = ECR repo ai-employee-worker:<tag>."
   type        = string
-  default     = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+  default     = null
 }
 
 variable "container_image_portal" {
-  description = "Container image for the Next.js portal."
+  description = "Optional full image URI for the Next.js portal. Empty = ECR repo ai-employee-portal:<tag>."
   type        = string
-  default     = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+  default     = null
 }
 
 variable "api_cpu" {

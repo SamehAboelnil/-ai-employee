@@ -11,15 +11,17 @@ Foundation staging scaffold for **SamehAboelnil/-ai-employee**. No Property/PMS.
 | Secrets Manager | `ai-employee/shared/DATABASE_URL` + `ai-employee/shared/app` placeholders |
 | IAM | ECS execution + task roles (S3, Secrets, Bedrock invoke) |
 | ECS/Fargate | Cluster + services: `api`, `worker`, `portal` behind an ALB |
+| ECR | Repos `ai-employee-api`, `ai-employee-worker`, `ai-employee-portal` (task image defaults) |
 
 **Locked versions:** Terraform `1.10.5`, AWS provider `5.84.0` (see `versions.tf` / `.terraform-version`).
 
 Local app work still uses **Docker Compose** (`infra/compose`). Apply this stack before an external AU pilot — not required to code M0 locally.
 
-**Full runbook:** [docs/staging-deploy.md](../../docs/staging-deploy.md) (IAM, secret names, Bedrock IDs, smoke, destroy).  
-**Vars example:** `staging.tfvars.example` (copy to gitignored `staging.tfvars`).
+**Full runbook:** [docs/staging-deploy.md](../../docs/staging-deploy.md) (IAM, secret names, Bedrock IDs, image build/push, smoke, destroy).  
+**Vars example:** `staging.tfvars.example` (copy to gitignored `staging.tfvars`).  
+**Dockerfiles:** `apps/{api,worker,portal}/Dockerfile` (build from repo root).
 
-> **Do not apply without AWS credentials** for the target account. CI only runs fmt/validate.
+> **Do not apply without AWS credentials** for the target account. CI only runs fmt/validate (+ Dockerfile smoke).
 
 ## Prerequisites (plan / apply only)
 
@@ -61,7 +63,7 @@ terraform init -backend-config=backend.hcl
 
 1. **pgvector:** connect to RDS and run `CREATE EXTENSION IF NOT EXISTS vector;`
 2. **Secrets:** replace `REPLACE_ME` values in `ai-employee/shared/app` (channel / auth / KB OAuth)
-3. **Images:** point `container_image_*` at real ECR URIs and re-apply (defaults are public Node placeholders)
+3. **Images:** build + push to the ECR repos this stack creates (see runbook); defaults are `${ecr}/ai-employee-{api,worker,portal}:latest`
 4. **HTTPS:** set `acm_certificate_arn` for a Sydney ACM cert (otherwise HTTP-only ALB on :80)
 5. Set `PUBLIC_WEBHOOK_BASE_URL` to the ALB (or custom DNS) HTTPS URL
 
@@ -75,7 +77,9 @@ terraform init -backend=false
 terraform validate
 ```
 
-That path must stay green **without** live AWS. Do **not** add `terraform plan` / `apply` to default CI.
+Job `docker` checks Dockerfiles exist, runs `scripts/hadolint-lite.sh`, and smoke-builds the api image — **no ECR push**.
+
+Those paths must stay green **without** live AWS. Do **not** add `terraform plan` / `apply` or registry push to default CI.
 
 ## Layout
 
@@ -88,6 +92,7 @@ infra/terraform/
     rds/              Postgres 16
     s3/               data bucket
     secrets/          SM placeholders
+    ecr/              ai-employee-{api,worker,portal}
     iam/              task + execution roles
     ecs/              cluster, services, ALB
 ```

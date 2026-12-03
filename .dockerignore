@@ -1,0 +1,30 @@
+# Keep image build contexts lean. Build from repo root:
+#   docker build -f apps/api/Dockerfile -t ai-employee-api .
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.next/
+**/.next/
+.turbo/
+**/.turbo/
+*.tsbuildinfo
+.git/
+.github/
+.cursor/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.pnpm-store/
+infra/compose/data/
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/tfplan
+infra/terraform/staging.tfvars
+infra/terraform/terraform.tfvars
+infra/terraform/backend.hcl
+docs/
+scripts/m0-smoke.mjs
