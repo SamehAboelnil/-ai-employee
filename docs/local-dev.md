@@ -191,6 +191,7 @@ Full details: **[docs/evals.md](./evals.md)**.
 | Embeddings (ingest) | Deterministic stub (`EMBED_MODE=stub`) |
 | Chat KB | Fixture handbook (`KB_MODE=fixture`) |
 | KB store | In-memory (`KB_STORE=memory`); set `postgres` after migrate for pgvector |
+| Confluence | `CONFLUENCE_MODE=mock` fixture space; live needs BASE_URL + EMAIL + API_TOKEN |
 | SMS | Twilio-shaped webhook + stub send |
 | Email | Postmark-shaped webhook + stub send |
 | WhatsApp | Stub unless `TWILIO_*` + `WHATSAPP_MODE=sandbox` (see §E) |
@@ -208,6 +209,58 @@ KB_STORE=postgres   # after make up && make migrate
 ```
 
 Then register/sync upload sources via `/v1/offices/:officeId/knowledge/*` (see root README).
+
+## Confluence KB connector (primary)
+
+`KnowledgeSource` type **`confluence`** syncs a space (or page allowlist) through Confluence Cloud REST (`email` + API token basic auth), then reuses the same chunk → embed → retrieve path as upload/URL.
+
+| Env | Default | Purpose |
+| --- | --- | --- |
+| `CONFLUENCE_MODE` | `mock` | `mock` = fixture space (CI/offline); `live` = real REST |
+| `CONFLUENCE_BASE_URL` | — | e.g. `https://acme.atlassian.net` (no `/wiki` suffix required) |
+| `CONFLUENCE_EMAIL` | — | Atlassian account email |
+| `CONFLUENCE_API_TOKEN` | — | [API token](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| Office secrets | — | Staging injects the same names from `ai-employee/office/<officeId>/confluence` |
+
+### Mock / CI (no live Confluence)
+
+Leave `CONFLUENCE_MODE=mock` (or unset). Portal **Hire / Connect** or **KB Sync** → Connect Confluence with space key `HANDBOOK` registers a source and syncs fixture pages (hours / support / privacy).
+
+```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+
+# Register + sync (mock client — no network)
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources" \
+  -H 'content-type: application/json' \
+  -d '{"type":"confluence","config":{"spaceKey":"HANDBOOK","title":"Demo Confluence"}}' | jq .
+
+SRC=<id from above>
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources/$SRC/sync" | jq .
+
+# Preview vector retrieve (ingested chunks; chat still uses fixture unless KB_MODE=vector)
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/search" \
+  -H 'content-type: application/json' \
+  -d '{"query":"office hours Sydney"}' | jq .
+```
+
+Package tests cover mock sync + a live-client fetch stub:
+
+```bash
+pnpm --filter @ai-employee/foundation-knowledge test
+```
+
+### Live Confluence Cloud
+
+```bash
+# .env
+CONFLUENCE_MODE=live
+CONFLUENCE_BASE_URL=https://YOUR_SITE.atlassian.net
+CONFLUENCE_EMAIL=bot@example.com
+CONFLUENCE_API_TOKEN=your_api_token
+KB_MODE=vector   # optional: chat answers from ingested pages
+```
+
+Restart API, then Hire/KB Sync with your real `spaceKey` (optional `pageIds` allowlist in config). Credentials never appear in audit/health payloads — only `spaceKey` / titles.
 
 ## Makefile targets
 

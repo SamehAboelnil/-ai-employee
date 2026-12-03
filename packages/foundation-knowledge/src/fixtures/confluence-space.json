@@ -1,0 +1,27 @@
+{
+  "spaceKey": "HANDBOOK",
+  "spaceName": "Demo Handbook",
+  "pages": [
+    {
+      "id": "1001",
+      "title": "Office Hours",
+      "version": 2,
+      "bodyStorage": "<h1>Hours</h1><p>Our office hours are Monday to Friday, 9:00 AM to 5:00 PM Australia/Sydney. We are closed on public holidays.</p>",
+      "webui": "/spaces/HANDBOOK/pages/1001/Office+Hours"
+    },
+    {
+      "id": "1002",
+      "title": "Support & Escalation",
+      "version": 1,
+      "bodyStorage": "<h1>Support</h1><p>For support, email support@example.com or use the portal chat. Responses are usually same business day.</p><h1>Escalation</h1><p>If the AI cannot find an answer it will escalate to a human. You can also ask to speak with a person at any time.</p>",
+      "webui": "/spaces/HANDBOOK/pages/1002/Support+Escalation"
+    },
+    {
+      "id": "1003",
+      "title": "Privacy Notice",
+      "version": 1,
+      "bodyStorage": "<h1>Privacy</h1><p>We only use your messages to answer questions from the connected handbook. Do not send passwords or payment card numbers in chat.</p>",
+      "webui": "/spaces/HANDBOOK/pages/1003/Privacy+Notice"
+    }
+  ]
+}

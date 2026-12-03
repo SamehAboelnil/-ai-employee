@@ -29,6 +29,8 @@ export type EmployeeConfig = {
 export type KbSourceState = {
   id: string;
   filename: string;
+  /** KnowledgeSource type when registered (upload|url|confluence|…). */
+  type?: string;
   status: "healthy" | "failed" | "syncing";
   chunkCount: number;
   syncedAt: string | null;

@@ -4,6 +4,13 @@ import type {
 } from "@ai-employee/foundation-contracts";
 import type { Embedder } from "./embedder.js";
 import { createEmbedder } from "./embedder.js";
+import {
+  ConfluenceSourceDriver,
+} from "./drivers/confluence.js";
+import {
+  createConfluenceClient,
+  type ConfluenceClient,
+} from "./drivers/confluence-client.js";
 import { UploadSourceDriver } from "./drivers/upload.js";
 import { UrlSourceDriver, type UrlFetcher } from "./drivers/url.js";
 import type { KnowledgeSourceDriver } from "./retriever.js";
@@ -30,7 +37,8 @@ export type KnowledgeSourceRegistryOptions = {
   store?: KnowledgeStore;
   embedder?: Embedder;
   urlFetcher?: UrlFetcher;
-  /** Register built-in upload + url drivers (default true). */
+  confluenceClient?: ConfluenceClient;
+  /** Register built-in upload + url + confluence drivers (default true). */
   registerDefaults?: boolean;
 };
 
@@ -49,6 +57,13 @@ export class KnowledgeSourceRegistry {
       this.registerDriver(new UploadSourceDriver(this.store, this.embedder));
       this.registerDriver(
         new UrlSourceDriver(this.store, this.embedder, opts.urlFetcher),
+      );
+      this.registerDriver(
+        new ConfluenceSourceDriver(
+          this.store,
+          this.embedder,
+          opts.confluenceClient ?? createConfluenceClient(),
+        ),
       );
     }
   }
@@ -161,6 +176,15 @@ function redactConfig(config: Record<string, unknown>): Record<string, unknown> 
     out.contentBytes = out.content.length;
     delete out.content;
   }
+  for (const key of [
+    "apiToken",
+    "token",
+    "password",
+    "secret",
+    "CONFLUENCE_API_TOKEN",
+  ]) {
+    if (key in out) delete out[key];
+  }
   return out;
 }
 
@@ -171,6 +195,7 @@ export function createKnowledgeRegistry(opts?: {
   databaseUrl?: string;
   embedder?: Embedder;
   urlFetcher?: UrlFetcher;
+  confluenceClient?: ConfluenceClient;
 }): KnowledgeSourceRegistry {
   const mode =
     opts?.mode ??
@@ -182,6 +207,7 @@ export function createKnowledgeRegistry(opts?: {
       store: PostgresKnowledgeStore.fromEnv(opts?.databaseUrl),
       embedder: opts?.embedder,
       urlFetcher: opts?.urlFetcher,
+      confluenceClient: opts?.confluenceClient,
     });
   }
 
@@ -189,5 +215,6 @@ export function createKnowledgeRegistry(opts?: {
     store: new MemoryKnowledgeStore(),
     embedder: opts?.embedder,
     urlFetcher: opts?.urlFetcher,
+    confluenceClient: opts?.confluenceClient,
   });
 }

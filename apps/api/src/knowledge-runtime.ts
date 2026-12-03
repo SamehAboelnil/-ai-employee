@@ -12,7 +12,8 @@ import { store } from "./store.js";
 /**
  * Knowledge runtime for API.
  * - Default chat path stays on FixtureRetriever (prototype cite-or-refuse).
- * - Registry + VectorRetriever power upload/URL ingest (+ pgvector when KB_STORE=postgres).
+ * - Registry + VectorRetriever power upload/URL/Confluence ingest
+ *   (+ pgvector when KB_STORE=postgres). Confluence defaults to CONFLUENCE_MODE=mock.
  */
 const kbStoreMode =
   (process.env.KB_STORE as "memory" | "postgres" | undefined) ?? "memory";

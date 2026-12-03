@@ -44,6 +44,19 @@ export const UrlSourceConfigSchema = z.object({
 });
 export type UrlSourceConfig = z.infer<typeof UrlSourceConfigSchema>;
 
+export const ConfluenceSourceConfigSchema = z.object({
+  spaceKey: z.string().min(1),
+  pageIds: z.array(z.string().min(1)).optional(),
+  title: z.string().optional(),
+  baseUrl: z.string().url().optional(),
+  limit: z.number().int().positive().max(500).optional(),
+  /** Document-only hint; credentials stay in CONFLUENCE_* / Secrets Manager. */
+  secretsRef: z.string().optional(),
+});
+export type ConfluenceSourceConfig = z.infer<
+  typeof ConfluenceSourceConfigSchema
+>;
+
 export const RegisterKnowledgeSourceSchema = z.object({
   type: KnowledgeSourceTypeSchema,
   config: z.record(z.unknown()).default({}),
