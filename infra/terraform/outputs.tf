@@ -1,0 +1,51 @@
+output "aws_region" {
+  value = var.aws_region
+}
+
+output "vpc_id" {
+  value = module.network.vpc_id
+}
+
+output "public_subnet_ids" {
+  value = module.network.public_subnet_ids
+}
+
+output "private_subnet_ids" {
+  value = module.network.private_subnet_ids
+}
+
+output "rds_endpoint" {
+  value = module.rds.db_endpoint
+}
+
+output "s3_bucket_id" {
+  value = module.s3.bucket_id
+}
+
+output "secrets_database_url_name" {
+  value = module.secrets.database_url_secret_name
+}
+
+output "secrets_app_shared_name" {
+  value = module.secrets.app_shared_secret_name
+}
+
+output "ecs_cluster_name" {
+  value = module.ecs.cluster_name
+}
+
+output "alb_dns_name" {
+  value = module.ecs.alb_dns_name
+}
+
+output "ecs_service_names" {
+  value = {
+    api    = module.ecs.api_service_name
+    worker = module.ecs.worker_service_name
+    portal = module.ecs.portal_service_name
+  }
+}
+
+output "pgvector_note" {
+  value = "After RDS is up, run: CREATE EXTENSION IF NOT EXISTS vector;"
+}

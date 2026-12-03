@@ -1,0 +1,10 @@
+# Optional remote state (S3 + DynamoDB lock). Not used by CI.
+#   terraform init -backend-config=backend.hcl
+#
+# Uncomment the backend block in versions.tf first.
+
+bucket         = "ai-employee-terraform-state"
+key            = "staging/terraform.tfstate"
+region         = "ap-southeast-2"
+dynamodb_table = "ai-employee-terraform-locks"
+encrypt        = true

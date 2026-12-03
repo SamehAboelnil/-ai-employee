@@ -43,7 +43,7 @@ apps/worker       Outbox / KB sync stub
 apps/portal       Next.js (Hire · KB · Chat · Live · Audit)
 packages/foundation-*   contracts, db, agent, knowledge, llm, audit, channels, trust
 infra/compose     Postgres+pgvector, S3 mock, Mailpit
-infra/terraform   AWS stub (later)
+infra/terraform   AU staging (ECS/RDS/S3/Secrets) — see infra/terraform/README.md
 evals/grounding   Golden Q&A + `pnpm eval` harness
 docs/local-dev.md Exact local demo commands
 docs/evals.md     Grounding eval how-to
