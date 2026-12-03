@@ -62,7 +62,7 @@ export type PropertyOfficeToolHandlerOptions = {
 
 /**
  * Build pack-local tool handlers bound to a {@link PmsConnector}.
- * Not registered on Foundation ToolBus (that bus is foundation-only).
+ * Host binds these onto ToolBus via packs-boot when employee.packId matches.
  */
 export function createPropertyOfficeToolHandlers(
   pms: PmsConnector,

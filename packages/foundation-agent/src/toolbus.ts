@@ -25,35 +25,60 @@ export type ToolBusHooks = {
   };
 };
 
-const ALLOWED = new Set<FoundationTool>(FoundationToolSchema.options);
+const FOUNDATION = new Set<FoundationTool>(FoundationToolSchema.options);
 
 /**
- * ToolBus — exactly five tools. Zod-validated names + inputs;
- * every invoke → tool.requested / tool.completed (+ optional activity).
- * No raw provider HTTP from prompts.
+ * ToolBus — five Foundation tools (Zod-validated) plus optional opaque pack tools.
+ * Pack handlers are bound per turn when the employee has a packId; packs own
+ * their input validation. Every invoke → tool.requested / tool.completed.
  */
 export class ToolBus {
-  private handlers = new Map<FoundationTool, ToolHandler>();
+  private foundationHandlers = new Map<FoundationTool, ToolHandler>();
+  private packHandlers = new Map<string, ToolHandler>();
   private hooks: ToolBusHooks = {};
 
   setHooks(hooks: ToolBusHooks): void {
     this.hooks = hooks;
   }
 
+  /** Register one of the five Foundation tools. */
   register(name: FoundationTool, handler: ToolHandler): void {
-    if (!ALLOWED.has(name)) {
+    if (!FOUNDATION.has(name)) {
       throw new Error(`Unknown foundation tool: ${name}`);
     }
-    this.handlers.set(name, handler);
+    this.foundationHandlers.set(name, handler);
+  }
+
+  /**
+   * Register an opaque vertical pack tool for the current turn.
+   * Name must not collide with a Foundation tool.
+   */
+  registerPack(name: string, handler: ToolHandler): void {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error("Pack tool name required");
+    if (FOUNDATION.has(trimmed as FoundationTool)) {
+      throw new Error(`Pack tool collides with foundation tool: ${trimmed}`);
+    }
+    this.packHandlers.set(trimmed, handler);
+  }
+
+  /** Drop all pack tools (called at the start of each turn bind). */
+  clearPackTools(): void {
+    this.packHandlers.clear();
   }
 
   async invoke(name: string, input: Record<string, unknown>): Promise<unknown> {
-    const parsedName = FoundationToolSchema.safeParse(name);
-    if (!parsedName.success) {
-      throw new Error(`Tool not allowed: ${name}`);
+    const foundationParsed = FoundationToolSchema.safeParse(name);
+    if (foundationParsed.success) {
+      return this.invokeFoundation(foundationParsed.data, input);
     }
-    const tool = parsedName.data;
+    return this.invokePack(name, input);
+  }
 
+  private async invokeFoundation(
+    tool: FoundationTool,
+    input: Record<string, unknown>,
+  ): Promise<unknown> {
     const schema = ToolInputSchemas[tool];
     const parsedInput = schema.safeParse(input);
     if (!parsedInput.success) {
@@ -62,9 +87,32 @@ export class ToolBus {
       );
     }
 
-    const handler = this.handlers.get(tool);
+    const handler = this.foundationHandlers.get(tool);
     if (!handler) throw new Error(`Tool not registered: ${tool}`);
 
+    return this.runHandler(tool, handler, parsedInput.data as Record<string, unknown>, {
+      isPack: false,
+    });
+  }
+
+  private async invokePack(
+    name: string,
+    input: Record<string, unknown>,
+  ): Promise<unknown> {
+    const handler = this.packHandlers.get(name);
+    if (!handler) throw new Error(`Tool not allowed: ${name}`);
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new Error(`Invalid input for ${name}: expected object`);
+    }
+    return this.runHandler(name, handler, input, { isPack: true });
+  }
+
+  private async runHandler(
+    tool: string,
+    handler: ToolHandler,
+    input: Record<string, unknown>,
+    meta: { isPack: boolean },
+  ): Promise<unknown> {
     const budgets = this.hooks.budgets;
     if (budgets && !budgets.canInvokeTool()) {
       throw new Error(`Budget exceeded before ${tool}`);
@@ -79,16 +127,18 @@ export class ToolBus {
         caseId: ctx.caseId,
         actor,
         type: "tool.requested",
-        payload: { tool, input: redactToolInput(tool, parsedInput.data) },
+        payload: {
+          tool,
+          pack: meta.isPack,
+          input: redactToolInput(tool, input),
+        },
       } as Omit<AuditEvent, "id" | "createdAt">);
     }
 
     budgets?.recordTool();
 
     try {
-      const result = await handler(
-        parsedInput.data as unknown as Record<string, unknown>,
-      );
+      const result = await handler(input);
 
       if (ctx?.officeId && this.hooks.audit) {
         await this.hooks.audit.append({
@@ -98,6 +148,7 @@ export class ToolBus {
           type: "tool.completed",
           payload: {
             tool,
+            pack: meta.isPack,
             ok: true,
             summary: summarizeResult(tool, result),
           },
@@ -105,6 +156,7 @@ export class ToolBus {
       }
 
       if (
+        !meta.isPack &&
         ctx?.officeId &&
         ctx.caseId &&
         ctx.turnId &&
@@ -130,6 +182,7 @@ export class ToolBus {
           type: "tool.completed",
           payload: {
             tool,
+            pack: meta.isPack,
             ok: false,
             error: err instanceof Error ? err.message : String(err),
           },
@@ -139,13 +192,22 @@ export class ToolBus {
     }
   }
 
-  list(): FoundationTool[] {
-    return [...this.handlers.keys()];
+  /** Foundation + pack tools currently registered. */
+  list(): string[] {
+    return [...this.listFoundation(), ...this.listPack()];
+  }
+
+  listFoundation(): FoundationTool[] {
+    return [...this.foundationHandlers.keys()];
+  }
+
+  listPack(): string[] {
+    return [...this.packHandlers.keys()];
   }
 }
 
 function redactToolInput(
-  tool: FoundationTool,
+  tool: string,
   input: unknown,
 ): Record<string, unknown> {
   if (!input || typeof input !== "object") return {};
@@ -157,7 +219,7 @@ function redactToolInput(
 }
 
 function summarizeResult(
-  tool: FoundationTool,
+  tool: string,
   result: unknown,
 ): Record<string, unknown> {
   if (tool === "search_kb" && Array.isArray(result)) {

@@ -169,6 +169,55 @@ async function runChecks() {
       console.log(`OK hire selected pack=${hirePackId}`);
     }
 
+    // Pack tools must bind onto ToolBus when packId is set
+    const tools = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/agent/tools`, {
+        headers: roleHeaders("office_admin"),
+      }),
+    );
+    const requiredPackTools = [
+      "enquiry_intake",
+      "maintenance_note_create",
+      "arrears_soft_collect",
+    ];
+    const missing = requiredPackTools.filter(
+      (name) => !Array.isArray(tools.pack) || !tools.pack.includes(name),
+    );
+    if (tools.packId !== hirePackId) {
+      fail("agent tools packId mismatch", tools);
+    } else if (missing.length) {
+      fail(`pack tools missing: ${missing.join(",")}`, tools);
+    } else {
+      console.log(
+        `OK pack tools bound — n=${tools.pack.length} foundation=${tools.foundation?.length ?? 0}`,
+      );
+    }
+
+    const intake = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/agent/tools/invoke`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({
+          tool: "enquiry_intake",
+          input: {
+            officeId: OFFICE,
+            subject: "Smoke enquiry",
+            body: "Please log this general office enquiry from smoke.",
+            channel: "portal",
+            customerRef: "smoke-customer",
+          },
+        }),
+      }),
+    );
+    if (!intake.ok || intake.result?.workflow !== "enquiry_intake") {
+      fail("enquiry_intake pack tool invoke failed", intake);
+    } else {
+      console.log(`OK pack tool invoke enquiry_intake — id=${intake.result?.enquiry?.id}`);
+    }
+
     // Clear pack selection (Foundation handbook-only)
     const cleared = await json(
       await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
@@ -184,6 +233,17 @@ async function runChecks() {
       fail("expected packId null after clear", cleared);
     } else {
       console.log("OK hire cleared pack (foundation)");
+    }
+
+    const toolsCleared = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/agent/tools`, {
+        headers: roleHeaders("office_admin"),
+      }),
+    );
+    if (toolsCleared.packId != null || (toolsCleared.pack?.length ?? 0) !== 0) {
+      fail("expected no pack tools after clear", toolsCleared);
+    } else {
+      console.log("OK pack tools unbound after clear");
     }
   }
 

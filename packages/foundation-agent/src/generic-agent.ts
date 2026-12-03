@@ -5,12 +5,11 @@ import type {
   TurnInput,
   TurnResult,
 } from "@ai-employee/foundation-contracts";
-import { loadPacks } from "@ai-employee/foundation-contracts";
 import type { ActivityWriter, AuditWriter } from "@ai-employee/foundation-audit";
 import type { Retriever } from "@ai-employee/foundation-knowledge";
 import type { LlmGateway } from "@ai-employee/foundation-llm";
 import { BudgetTracker, DEFAULT_BUDGETS } from "./budgets.js";
-import { ToolBus } from "./toolbus.js";
+import { ToolBus, type ToolHandler } from "./toolbus.js";
 
 export type CaseState = {
   id: string;
@@ -20,6 +19,17 @@ export type CaseState = {
   channel: string;
   customerRef: string;
   lastInbound?: string;
+};
+
+/** Opaque invoker packs use to call Foundation tools (send_channel, etc.). */
+export type FoundationToolInvoker = {
+  invoke(name: string, input: Record<string, unknown>): Promise<unknown>;
+};
+
+export type PackToolBindResult = {
+  packId: string | null;
+  foundation: string[];
+  pack: string[];
 };
 
 export type GenericAgentDeps = {
@@ -47,6 +57,22 @@ export type GenericAgentDeps = {
     officeId: string,
     chunkId: string,
   ) => Promise<Citation | null>;
+  /**
+   * Resolve the hired pack for an office employee (from Hire).
+   * When set, pack tools are bound onto ToolBus for the turn.
+   */
+  resolveEmployeePackId?: (
+    officeId: string,
+  ) => Promise<string | null | undefined>;
+  /**
+   * Load opaque pack tool handlers for a packId.
+   * Host/apps supply this via packs-boot — Foundation never imports verticals.
+   */
+  loadPackToolHandlers?: (args: {
+    packId: string;
+    officeId: string;
+    foundationTools: FoundationToolInvoker;
+  }) => Promise<Record<string, ToolHandler> | null | undefined>;
 };
 
 const DISCLOSURE =
@@ -54,8 +80,8 @@ const DISCLOSURE =
 
 /**
  * Thin GenericAgent — not LangChain.
- * Loop: HITL check → search_kb → cite-or-refuse → draft → send.
- * Budgets enforced; ToolBus is the only tool surface.
+ * Loop: HITL check → bind pack tools → search_kb → cite-or-refuse → draft → send.
+ * Budgets enforced; ToolBus is the only tool surface (5 foundation + optional pack).
  */
 export class GenericAgent {
   private budgets: AgentBudget;
@@ -66,8 +92,6 @@ export class GenericAgent {
     this.budgets = { ...DEFAULT_BUDGETS, ...deps.budgets };
     this.emptyRetrievePolicy = deps.emptyRetrievePolicy ?? "refuse";
     this.toolBus = new ToolBus();
-    // PackRegistration registry — empty unless an app/pack called registerPack.
-    void loadPacks();
 
     this.toolBus.register("search_kb", async (input) => {
       return this.deps.retriever.search(
@@ -134,6 +158,38 @@ export class GenericAgent {
     return this.toolBus;
   }
 
+  /**
+   * Bind pack tools for the office employee's hired packId (if any).
+   * Safe to call outside a full turn for smoke / ops introspection.
+   */
+  async bindPackToolsForOffice(officeId: string): Promise<PackToolBindResult> {
+    this.toolBus.clearPackTools();
+    const packId =
+      (await this.deps.resolveEmployeePackId?.(officeId)) ?? null;
+
+    if (packId && this.deps.loadPackToolHandlers) {
+      const foundationTools: FoundationToolInvoker = {
+        invoke: (name, input) => this.toolBus.invoke(name, input),
+      };
+      const handlers = await this.deps.loadPackToolHandlers({
+        packId,
+        officeId,
+        foundationTools,
+      });
+      if (handlers) {
+        for (const [name, handler] of Object.entries(handlers)) {
+          this.toolBus.registerPack(name, handler);
+        }
+      }
+    }
+
+    return {
+      packId,
+      foundation: this.toolBus.listFoundation(),
+      pack: this.toolBus.listPack(),
+    };
+  }
+
   async turn(input: TurnInput): Promise<TurnResult> {
     const turnId = randomUUID();
     const tracker = new BudgetTracker(this.budgets);
@@ -171,13 +227,30 @@ export class GenericAgent {
       return { turnId, outcome: "paused", reason: "hitl" };
     }
 
+    // Bind hired pack tools onto ToolBus for this turn (opaque; host-supplied).
+    const bound = await this.bindPackToolsForOffice(input.officeId);
+    if (bound.packId && bound.pack.length > 0) {
+      await this.deps.audit.append({
+        officeId: input.officeId,
+        caseId: input.caseId,
+        actor: "employee",
+        type: "pack.tools.bound",
+        payload: {
+          packId: bound.packId,
+          tools: bound.pack,
+        },
+      });
+    }
+
     await this.deps.activity.emit({
       officeId: input.officeId,
       caseId: input.caseId,
       turnId,
       type: "agent.listening",
       statusLine: "Listening",
-      payload: {},
+      payload: bound.packId
+        ? { packId: bound.packId, packToolCount: bound.pack.length }
+        : {},
     });
 
     const needsDisclosure = !caseRow.disclosureShownAt;

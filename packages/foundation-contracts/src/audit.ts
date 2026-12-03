@@ -11,6 +11,7 @@ export const AuditEventTypeSchema = z.enum([
   "answer.refused",
   "tool.requested",
   "tool.completed",
+  "pack.tools.bound",
   "hitl.takeover",
   "hitl.release",
   "kb.sync.started",

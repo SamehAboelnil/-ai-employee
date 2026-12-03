@@ -31,6 +31,8 @@ function makeAgent(opts?: {
   budgets?: Partial<typeof DEFAULT_BUDGETS>;
   outbound?: string[];
   tasks?: { title: string }[];
+  packId?: string | null;
+  packHandlers?: Record<string, (input: Record<string, unknown>) => Promise<unknown>>;
 }) {
   const cases = opts?.cases ?? new Map<string, CaseState>();
   const outbound: string[] = opts?.outbound ?? [];
@@ -61,6 +63,10 @@ function makeAgent(opts?: {
       tasks.push({ title });
       return { title, id: randomUUID() };
     },
+    resolveEmployeePackId: async () => opts?.packId ?? null,
+    loadPackToolHandlers: opts?.packHandlers
+      ? async () => opts.packHandlers!
+      : undefined,
   });
 
   return { agent, audit, activity, cases, outbound, tasks };
@@ -106,7 +112,27 @@ describe("ToolBus", () => {
     ] as const) {
       bus.register(name, async () => ({ ok: true }));
     }
+    expect(bus.listFoundation()).toHaveLength(5);
     expect(bus.list()).toHaveLength(5);
+  });
+
+  it("registers opaque pack tools without colliding with foundation", async () => {
+    const bus = new ToolBus();
+    bus.register("search_kb", async () => []);
+    bus.registerPack("demo_workflow", async (input) => ({
+      ok: true,
+      echo: input,
+    }));
+    expect(bus.listPack()).toEqual(["demo_workflow"]);
+    expect(bus.list()).toContain("demo_workflow");
+    expect(() =>
+      bus.registerPack("search_kb", async () => ({})),
+    ).toThrow(/collides/);
+    const result = await bus.invoke("demo_workflow", { n: 1 });
+    expect(result).toEqual({ ok: true, echo: { n: 1 } });
+    bus.clearPackTools();
+    expect(bus.listPack()).toEqual([]);
+    await expect(bus.invoke("demo_workflow", {})).rejects.toThrow(/not allowed/);
   });
 });
 
@@ -218,5 +244,60 @@ describe("GenericAgent.turn", () => {
 
     expect(result.outcome).toBe("error");
     expect(result.reason).toBe("budget_exceeded");
+  });
+
+  it("binds pack tools onto ToolBus when packId is set", async () => {
+    const row = makeCase();
+    const invoked: string[] = [];
+    const { agent, audit } = makeAgent({
+      cases: new Map([[row.id, row]]),
+      packId: "demo-pack",
+      packHandlers: {
+        enquiry_intake: async () => {
+          invoked.push("enquiry_intake");
+          return { workflow: "enquiry_intake", ok: true };
+        },
+        maintenance_note_create: async () => ({ ok: true }),
+        arrears_soft_collect: async () => ({ ok: true }),
+      },
+    });
+
+    const bound = await agent.bindPackToolsForOffice(OFFICE);
+    expect(bound.packId).toBe("demo-pack");
+    expect(bound.pack).toEqual(
+      expect.arrayContaining([
+        "enquiry_intake",
+        "maintenance_note_create",
+        "arrears_soft_collect",
+      ]),
+    );
+
+    const result = await agent.turn({
+      officeId: OFFICE,
+      caseId: row.id,
+      trigger: "inbound",
+    });
+    expect(result.outcome).toBe("grounded");
+
+    const audits = await audit.list(OFFICE, row.id);
+    expect(audits.some((a) => a.type === "pack.tools.bound")).toBe(true);
+
+    // Pack tools remain invokable on the bus after the turn bind.
+    const intake = await agent.tools.invoke("enquiry_intake", {
+      officeId: OFFICE,
+      subject: "Hello",
+      body: "World",
+    });
+    expect(intake).toEqual({ workflow: "enquiry_intake", ok: true });
+    expect(invoked).toContain("enquiry_intake");
+  });
+
+  it("leaves ToolBus foundation-only when no packId", async () => {
+    const bound = await makeAgent({ packId: null }).agent.bindPackToolsForOffice(
+      OFFICE,
+    );
+    expect(bound.packId).toBeNull();
+    expect(bound.pack).toEqual([]);
+    expect(bound.foundation).toHaveLength(5);
   });
 });

@@ -20,10 +20,15 @@ Vertical pack for the Property Office employee. Lives under `packs/` — **not**
 `GET /v1/offices/:officeId/packs` (hire-safe view — **no** `systemClients` / secrets).
 Apps load packs through `@ai-employee/packs-boot`, not this package directly.
 
+## Runtime (AE-39)
+
+When Hire sets `employee.packId`, `@ai-employee/packs-boot` resolves mock PMS
+handlers and GenericAgent binds them onto ToolBus for the turn (`pack.tools.bound`
+audit). Apps never import this package directly — only packs-boot.
+
 ## Not yet
 
 - Live PMS OAuth/API (**PropertyMe vs Console Cloud — TBD**, see Project assumptions)
-- Bridging pack tools into GenericAgent turns (hire selects `packId` only)
 - Production spend-approval UI beyond Foundation takeover/release + audit
 - Legal notices / hard collection (soft reminders only)
 

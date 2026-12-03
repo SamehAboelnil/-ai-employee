@@ -2,6 +2,7 @@ import "./load-env.js";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { initAppContext, persistenceMode } from "./app-context.js";
+import { agentToolsRoutes } from "./routes/agent-tools.js";
 import { chatRoutes } from "./routes/chat.js";
 import { knowledgeRoutes } from "./routes/knowledge.js";
 import { officeRoutes } from "./routes/office.js";
@@ -56,6 +57,7 @@ async function main() {
   await app.register(chatRoutes);
   await app.register(officeRoutes);
   await app.register(packRoutes);
+  await app.register(agentToolsRoutes);
   await app.register(webhookRoutes);
   await app.register(knowledgeRoutes);
 
