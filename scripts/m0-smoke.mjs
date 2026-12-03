@@ -778,6 +778,62 @@ async function runChecks() {
     }
   }
 
+  // 8) Office health aggregate (admin/ops) — not process /healthz alone
+  const healthUnauth = await fetch(`${BASE}/v1/offices/${OFFICE}/health`);
+  if (healthUnauth.status !== 401) {
+    fail("office health expected 401 without auth", await healthUnauth.text());
+  } else {
+    console.log("OK office health unauthenticated → 401");
+  }
+
+  const healthCustomer = await fetch(`${BASE}/v1/offices/${OFFICE}/health`, {
+    headers: roleHeaders("customer"),
+  });
+  if (healthCustomer.status !== 403) {
+    fail(
+      "office health expected 403 for customer",
+      await healthCustomer.text(),
+    );
+  } else {
+    console.log("OK office health customer forbidden");
+  }
+
+  const officeHealthRes = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/health`, {
+      headers: roleHeaders("office_admin"),
+    }),
+  );
+  const officeHealth = officeHealthRes.health;
+  const checkIds = (officeHealth?.checks ?? [])
+    .map((c) => c.id)
+    .sort()
+    .join(",");
+  if (
+    !officeHealth ||
+    !["green", "orange", "red"].includes(officeHealth.overall) ||
+    checkIds !== "agent,channels,knowledge,runtime"
+  ) {
+    fail("office health shape unexpected", officeHealthRes);
+  } else {
+    const byId = Object.fromEntries(
+      (officeHealth.checks ?? []).map((c) => [c.id, c]),
+    );
+    if (byId.runtime?.tone !== "green") {
+      fail("expected runtime green after smoke", byId.runtime);
+    } else if (byId.knowledge?.tone !== "green") {
+      fail("expected knowledge green (fixture handbook)", byId.knowledge);
+    } else if (byId.agent?.tone !== "green") {
+      fail("expected agent green after grounded/refused turns", byId.agent);
+    } else if (!["green", "orange"].includes(byId.channels?.tone)) {
+      // Default hire leaves SMS/email/WA as stub → orange is expected locally.
+      fail("channels tone unexpected", byId.channels);
+    } else {
+      console.log(
+        `OK office health overall=${officeHealth.overall} summary=${officeHealth.summary}`,
+      );
+    }
+  }
+
   if (process.exitCode) {
     console.error("\nM0 smoke FAILED");
   } else {

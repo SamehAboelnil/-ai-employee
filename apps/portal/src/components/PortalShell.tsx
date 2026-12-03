@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchEmployee,
+  fetchOfficeHealth,
+  officeHealthTone,
   setApiRole,
   type Employee,
+  type OfficeHealth,
   type PortalRole,
 } from "@/lib/api";
 import {
@@ -49,6 +52,7 @@ export function PortalShell() {
   const [role, setRole] = useState<PortalRole>("customer");
   const [screen, setScreen] = useState<Screen>("chat");
   const [employee, setEmployee] = useState<Employee | null>(null);
+  const [officeHealth, setOfficeHealth] = useState<OfficeHealth | null>(null);
   const [caseId, setCaseId] = useState<string | undefined>();
   const [auditHighlight, setAuditHighlight] = useState<string | undefined>();
   const [hydrated, setHydrated] = useState(false);
@@ -67,10 +71,21 @@ export function PortalShell() {
       .catch(() => undefined);
   }, []);
 
+  const refreshOfficeHealth = useCallback(() => {
+    if (role !== "office_admin" && role !== "ops") {
+      setOfficeHealth(null);
+      return;
+    }
+    void fetchOfficeHealth()
+      .then((res) => setOfficeHealth(res.health))
+      .catch(() => setOfficeHealth(null));
+  }, [role]);
+
   useEffect(() => {
     if (!hydrated) return;
     refreshEmployee();
-  }, [hydrated, refreshEmployee, role]);
+    refreshOfficeHealth();
+  }, [hydrated, refreshEmployee, refreshOfficeHealth, role]);
 
   function switchRole(next: PortalRole) {
     setRole(next);
@@ -106,6 +121,19 @@ export function PortalShell() {
 
   const canOps = role === "office_admin" || role === "ops";
 
+  function openHealthTarget() {
+    if (!officeHealth) {
+      setScreen("hire");
+      return;
+    }
+    const worst = officeHealth.checks.find(
+      (c) => c.tone === officeHealth.overall,
+    );
+    if (worst?.id === "knowledge") setScreen("kb");
+    else if (worst?.id === "agent") setScreen("live");
+    else setScreen("hire");
+  }
+
   return (
     <div className="app-shell">
       <aside className="rail">
@@ -120,6 +148,33 @@ export function PortalShell() {
             </div>
           </div>
         </div>
+
+        {canOps ? (
+          <button
+            type="button"
+            className="office-health-chip"
+            onClick={openHealthTarget}
+            title={
+              officeHealth
+                ? officeHealth.checks
+                    .map((c) => `${c.label}: ${c.detail}`)
+                    .join(" · ")
+                : "Office health"
+            }
+            aria-label={
+              officeHealth
+                ? `Office health: ${officeHealth.summary}`
+                : "Office health unavailable"
+            }
+          >
+            <span
+              className="status-dot"
+              data-tone={officeHealthTone(officeHealth?.overall) ?? undefined}
+            >
+              {officeHealth?.summary ?? "Health…"}
+            </span>
+          </button>
+        ) : null}
 
         <nav className="rail-nav" aria-label="Portal screens">
           {railItems.map((item) => (
@@ -177,6 +232,7 @@ export function PortalShell() {
             <HireScreen
               onSaved={() => {
                 refreshEmployee();
+                refreshOfficeHealth();
                 setScreen("kb");
               }}
             />
