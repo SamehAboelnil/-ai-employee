@@ -15,10 +15,16 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "echo 'lint ok'",
-    "test": "echo 'no tests yet'"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@ai-employee/foundation-trust": "workspace:^",
+    "@aws-sdk/client-bedrock-runtime": "^3.1184.0",
+    "zod": "^3.24.1"
   }
 }

@@ -19,6 +19,15 @@ export type DemoOffice = {
   employeeName: string;
 };
 
+export type InternalTaskRow = {
+  id: string;
+  officeId: string;
+  caseId?: string;
+  title: string;
+  status: "open" | "done";
+  createdAt: string;
+};
+
 /**
  * In-memory runtime store for the vertical-slice prototype.
  * Postgres migrations exist; wire repos in core-runtime lane.
@@ -27,6 +36,7 @@ export class ProtoStore {
   demo: DemoOffice;
   cases = new Map<string, CaseState & { lastInbound?: string }>();
   messages: MessageRow[] = [];
+  internalTasks: InternalTaskRow[] = [];
 
   constructor() {
     const officeId = process.env.DEMO_OFFICE_ID ?? "11111111-1111-4111-8111-111111111111";
@@ -96,6 +106,24 @@ export class ProtoStore {
   markDisclosure(officeId: string, caseId: string) {
     const row = this.loadCase(officeId, caseId);
     if (row) row.disclosureShownAt = new Date().toISOString();
+  }
+
+  createInternalTask(args: {
+    id: string;
+    officeId: string;
+    caseId?: string;
+    title: string;
+  }): InternalTaskRow {
+    const row: InternalTaskRow = {
+      id: args.id,
+      officeId: args.officeId,
+      caseId: args.caseId,
+      title: args.title,
+      status: "open",
+      createdAt: new Date().toISOString(),
+    };
+    this.internalTasks.push(row);
+    return row;
   }
 }
 
