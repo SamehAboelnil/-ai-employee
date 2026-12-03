@@ -395,12 +395,61 @@ code {
   border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
 }
 
+.hitl[data-paused="true"][data-reason="spend_cap"] {
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--danger) 12%, var(--panel)),
+    var(--panel)
+  );
+}
+
+.spend-hitl-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  animation: spend-hitl-pulse 1.6s ease-in-out 2;
+}
+
+.spend-hitl-banner strong {
+  font-weight: 650;
+}
+
+.spend-hitl-banner span {
+  flex: 1 1 12rem;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+@keyframes spend-hitl-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent);
+  }
+}
+
 .activity-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 0.45rem;
+}
+
+.activity-list li[data-spend="true"] {
+  color: var(--ink);
+  border-left: 2px solid color-mix(in srgb, var(--danger) 55%, var(--line));
+  padding-left: 0.55rem;
 }
 
 .activity-list li {

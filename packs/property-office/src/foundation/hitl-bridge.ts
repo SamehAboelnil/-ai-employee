@@ -93,15 +93,19 @@ export function createFoundationHitlBridge(
           ...(request.payload ?? {}),
         },
       });
+      const reason = request.reason ?? "spend_cap";
       await options.activity.emit({
         officeId: request.officeId,
         caseId: request.caseId,
         turnId,
         type: "agent.paused",
-        statusLine: "Paused — human takeover",
+        statusLine:
+          reason === "spend_cap"
+            ? "Paused — spend-cap approval"
+            : "Paused — human takeover",
         payload: {
           actor: request.actor,
-          reason: request.reason ?? "spend_cap",
+          reason,
           ...(request.payload ?? {}),
         },
       });
@@ -125,7 +129,7 @@ export function createFoundationHitlBridge(
         caseId: request.caseId,
         turnId,
         type: "agent.listening",
-        statusLine: "Listening",
+        statusLine: "Listening — spend-cap cleared",
         payload: {
           releasedBy: request.actor,
           reason: "spend_cap_resolved",
