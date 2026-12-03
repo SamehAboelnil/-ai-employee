@@ -18,5 +18,6 @@ container_image_tag = "latest"
 # container_image_worker = "123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-worker:latest"
 # container_image_portal = "123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-portal:latest"
 
-# Optional HTTPS — ACM cert in ap-southeast-2.
+# Optional HTTPS — empty/default = HTTP-only :80. Sydney ACM ARN attaches :443.
+acm_certificate_arn = ""
 # acm_certificate_arn = "arn:aws:acm:ap-southeast-2:123456789012:certificate/…"

@@ -52,8 +52,10 @@ container_image_tag = "latest"
 # container_image_worker = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-worker:latest"
 # container_image_portal = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-portal:latest"
 
-# Optional HTTPS — ACM certificate must be in ap-southeast-2.
-# Empty = HTTP-only staging ALB on :80.
+# Optional HTTPS (ACM) — leave empty for HTTP-only ALB on :80 (default).
+# When set to a Sydney (ap-southeast-2) ACM cert ARN, Terraform attaches HTTPS :443
+# (portal default + /v1/* + /healthz → api). HTTP :80 stays available; no redirect.
+# See docs/staging-deploy.md → "Optional ACM HTTPS".
 acm_certificate_arn = ""
 # acm_certificate_arn = "arn:aws:acm:ap-southeast-2:ACCOUNT_ID:certificate/CERTIFICATE_ID"
 

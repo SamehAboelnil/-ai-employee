@@ -114,8 +114,9 @@ variable "portal_port" {
 }
 
 variable "acm_certificate_arn" {
-  type    = string
-  default = ""
+  description = "Optional ACM cert ARN. Non-empty attaches HTTPS :443 (+ API path rule); empty keeps HTTP-only."
+  type        = string
+  default     = ""
 }
 
 variable "bedrock_chat_model_id" {
