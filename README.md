@@ -28,6 +28,7 @@ pnpm --filter @ai-employee/api dev
 pnpm --filter @ai-employee/worker dev
 pnpm --filter @ai-employee/portal dev
 make smoke                    # grounded + refuse + takeover audit (no AWS)
+make eval                     # golden cite-or-refuse set (fixture KB + mock LLM)
 ```
 
 - Portal: http://localhost:3000 (Customer · Office Admin · Ops)  
@@ -43,8 +44,9 @@ apps/portal       Next.js (Hire · KB · Chat · Live · Audit)
 packages/foundation-*   contracts, db, agent, knowledge, llm, audit, channels, trust
 infra/compose     Postgres+pgvector, S3 mock, Mailpit
 infra/terraform   AWS stub (later)
-evals/grounding   Golden Q&A samples
+evals/grounding   Golden Q&A + `pnpm eval` harness
 docs/local-dev.md Exact local demo commands
+docs/evals.md     Grounding eval how-to
 scripts/m0-smoke.mjs  Happy-path smoke without AWS
 ```
 

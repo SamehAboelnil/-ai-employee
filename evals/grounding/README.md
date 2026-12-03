@@ -1,5 +1,22 @@
 # Grounding evals
 
-Golden Q&A JSON for cite-or-refuse. Wire `make eval` in a later PR (20–50 cases).
+Golden handbook Q&A for **cite-or-refuse**. No Property/PMS fixtures.
 
-No Property/PMS fixtures.
+| File | Purpose |
+| --- | --- |
+| `golden.json` | 20–50 cases (`expect`: grounded / refused / escalated) |
+| `sample.json` | Tiny subset for smoke/docs |
+| `src/run.ts` | In-process harness (fixture KB + `MockLlmGateway`) |
+
+## Run locally
+
+```bash
+pnpm install
+pnpm --filter @ai-employee/foundation-agent... build
+pnpm eval
+# or: make eval
+```
+
+No Docker, Bedrock, or API process required. Exit code `0` = all cases pass.
+
+See [docs/evals.md](../../docs/evals.md).

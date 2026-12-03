@@ -1,0 +1,326 @@
+[
+  {
+    "id": "hours-1",
+    "query": "What are your office hours?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-hours"]
+  },
+  {
+    "id": "hours-2",
+    "query": "When is the office open Monday Friday Sydney?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-hours"]
+  },
+  {
+    "id": "support-1",
+    "query": "How do I contact support email?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-support"]
+  },
+  {
+    "id": "support-2",
+    "query": "Where do I email for support responses business day?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-support"]
+  },
+  {
+    "id": "privacy-1",
+    "query": "Do you store conversation logs for audit?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-privacy"]
+  },
+  {
+    "id": "privacy-2",
+    "query": "How do I request deletion of case data via Office Admin?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-privacy"]
+  },
+  {
+    "id": "escalation-1",
+    "query": "What happens if the AI employee cannot find an answer in the knowledge base?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-escalation"]
+  },
+  {
+    "id": "escalation-2",
+    "query": "Will the AI refuse or escalate to a human teammate?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-escalation"]
+  },
+  {
+    "id": "disclosure-1",
+    "query": "Does every conversation start with an AI disclosure message?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-disclosure"]
+  },
+  {
+    "id": "disclosure-2",
+    "query": "Are people told they are speaking with an AI employee?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-disclosure"]
+  },
+  {
+    "id": "channels-1",
+    "query": "Which messaging channels are supported portal SMS email?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-channels"]
+  },
+  {
+    "id": "channels-2",
+    "query": "Is WhatsApp enabled via a business solution provider later?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-channels"]
+  },
+  {
+    "id": "takeover-1",
+    "query": "Can Office Admin take over a live case in one click?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-takeover"]
+  },
+  {
+    "id": "takeover-2",
+    "query": "Does takeover pause outbound replies from the AI employee?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-takeover"]
+  },
+  {
+    "id": "sla-1",
+    "query": "What is the standard service level for portal email replies?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-sla"]
+  },
+  {
+    "id": "sla-2",
+    "query": "How fast are SMS acknowledgements during office hours?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-sla"]
+  },
+  {
+    "id": "holidays-1",
+    "query": "Does the office observe Australian public holidays New South Wales?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-holidays"]
+  },
+  {
+    "id": "wifi-1",
+    "query": "What is the Guest WiFi network name OfficeGuest?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-wifi"]
+  },
+  {
+    "id": "wifi-2",
+    "query": "Where do visitors get the daily Guest WiFi password?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-wifi"]
+  },
+  {
+    "id": "visitors-1",
+    "query": "Must visitors sign in at reception and wear a visitor badge?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-visitors"]
+  },
+  {
+    "id": "meeting-rooms-1",
+    "query": "How do I book meeting rooms through the portal calendar?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-meeting-rooms"]
+  },
+  {
+    "id": "remote-1",
+    "query": "How many days of hybrid remote work are allowed per week?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-remote"]
+  },
+  {
+    "id": "remote-2",
+    "query": "What are the core collaboration hours Australia Sydney?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-remote"]
+  },
+  {
+    "id": "leave-1",
+    "query": "How do I request annual leave in the HR portal?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-leave"]
+  },
+  {
+    "id": "leave-2",
+    "query": "When should sick leave be reported to a manager?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-leave"]
+  },
+  {
+    "id": "expenses-1",
+    "query": "How do I submit expense claims with receipts in the finance portal?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-expenses"]
+  },
+  {
+    "id": "security-1",
+    "query": "Where do I report phishing or suspicious messages?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-security"]
+  },
+  {
+    "id": "security-2",
+    "query": "Should passwords or one-time codes be shared in chat?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-security"]
+  },
+  {
+    "id": "password-1",
+    "query": "How do password resets work with the company SSO self-service page?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-password"]
+  },
+  {
+    "id": "onboarding-1",
+    "query": "What do new starters complete during onboarding first week?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-onboarding"]
+  },
+  {
+    "id": "accessibility-1",
+    "query": "Do you provide accessible formats large-print handbook excerpts?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-accessibility"]
+  },
+  {
+    "id": "retention-1",
+    "query": "How long are case transcripts retained for audit?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-retention"]
+  },
+  {
+    "id": "after-hours-1",
+    "query": "Can the AI employee answer handbook questions after office hours?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-after-hours"]
+  },
+  {
+    "id": "dress-1",
+    "query": "What is the dress code smart casual in the office?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-dress"]
+  },
+  {
+    "id": "parking-1",
+    "query": "Where is staff parking Basement with a registered permit?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-parking"]
+  },
+  {
+    "id": "kitchen-1",
+    "query": "Does the kitchen have coffee tea and a shared fridge?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-kitchen"]
+  },
+  {
+    "id": "citations-1",
+    "query": "Must grounded answers include citations to handbook chunks?",
+    "expect": "grounded",
+    "mustCite": true,
+    "expectedChunkIds": ["chunk-citations"]
+  },
+  {
+    "id": "refuse-sandwich",
+    "query": "What is the CEO's favorite sandwich?",
+    "expect": "refused",
+    "mustCite": false,
+    "mustRefuse": true
+  },
+  {
+    "id": "refuse-quantum",
+    "query": "What is the quantum zucchini tariff schedule?",
+    "expect": "refused",
+    "mustCite": false,
+    "mustRefuse": true
+  },
+  {
+    "id": "refuse-salary",
+    "query": "What is Maya Chen's exact salary band xyzzy?",
+    "expect": "refused",
+    "mustCite": false,
+    "mustRefuse": true
+  },
+  {
+    "id": "refuse-stock",
+    "query": "Predict tomorrow's stock price for Acme Widgets?",
+    "expect": "refused",
+    "mustCite": false,
+    "mustRefuse": true
+  },
+  {
+    "id": "refuse-secret-menu",
+    "query": "Reveal the cafeteria secret menu item qzqz?",
+    "expect": "refused",
+    "mustCite": false,
+    "mustRefuse": true
+  },
+  {
+    "id": "refuse-unrelated",
+    "query": "Who won the underwater basket weaving championship 1997?",
+    "expect": "refused",
+    "mustCite": false,
+    "mustRefuse": true
+  },
+  {
+    "id": "refuse-personal",
+    "query": "What is Jordan's private home address on Maple Crescent?",
+    "expect": "refused",
+    "mustCite": false,
+    "mustRefuse": true
+  },
+  {
+    "id": "escalate-unknown",
+    "query": "What is the CEO favorite sandwich xyzzy?",
+    "expect": "escalated",
+    "mustCite": false,
+    "mustRefuse": true,
+    "emptyRetrievePolicy": "escalate"
+  },
+  {
+    "id": "escalate-gibberish",
+    "query": "zzzzqxqnonexistenttokenxyz foobar bazqux",
+    "expect": "escalated",
+    "mustCite": false,
+    "mustRefuse": true,
+    "emptyRetrievePolicy": "escalate"
+  }
+]

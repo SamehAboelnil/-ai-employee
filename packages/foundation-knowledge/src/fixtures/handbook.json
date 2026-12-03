@@ -23,6 +23,111 @@
         "chunkId": "chunk-escalation",
         "anchor": "escalation",
         "text": "If the AI employee cannot find an answer in the knowledge base, it will refuse or offer to escalate to a human teammate."
+      },
+      {
+        "chunkId": "chunk-disclosure",
+        "anchor": "disclosure",
+        "text": "Every conversation starts with an AI disclosure: you are speaking with an AI employee that answers from the office knowledge base when grounded."
+      },
+      {
+        "chunkId": "chunk-channels",
+        "anchor": "channels",
+        "text": "Supported messaging channels are portal chat, SMS, and email. WhatsApp may be enabled later via an approved business solution provider."
+      },
+      {
+        "chunkId": "chunk-takeover",
+        "anchor": "takeover",
+        "text": "Office Admin or Ops can take over any live case in one click. After takeover the AI employee pauses outbound replies until released."
+      },
+      {
+        "chunkId": "chunk-sla",
+        "anchor": "sla",
+        "text": "Standard service level: portal and email replies within one business day; SMS acknowledgements within two hours during office hours."
+      },
+      {
+        "chunkId": "chunk-holidays",
+        "anchor": "holidays",
+        "text": "The office observes Australian public holidays for New South Wales. On those days the AI employee still answers from the handbook but human escalation may be delayed."
+      },
+      {
+        "chunkId": "chunk-wifi",
+        "anchor": "wifi",
+        "text": "Guest WiFi network name is OfficeGuest. Ask reception for the daily password; staff must not share the corporate network credentials."
+      },
+      {
+        "chunkId": "chunk-visitors",
+        "anchor": "visitors",
+        "text": "Visitors must sign in at reception and wear a visitor badge. Unescorted access beyond the lobby is not allowed."
+      },
+      {
+        "chunkId": "chunk-meeting-rooms",
+        "anchor": "meeting-rooms",
+        "text": "Book meeting rooms through the portal calendar. Rooms may be held for fifteen minutes; unused bookings are released automatically."
+      },
+      {
+        "chunkId": "chunk-remote",
+        "anchor": "remote-work",
+        "text": "Hybrid remote work is allowed up to three days per week with manager approval. Core collaboration hours remain 10:00 AM to 3:00 PM Australia/Sydney."
+      },
+      {
+        "chunkId": "chunk-leave",
+        "anchor": "leave",
+        "text": "Request annual leave in the HR portal at least two weeks ahead. Sick leave should be reported to your manager before the workday starts."
+      },
+      {
+        "chunkId": "chunk-expenses",
+        "anchor": "expenses",
+        "text": "Submit expense claims with receipts in the finance portal within thirty days. Approvals under five hundred dollars are handled by your manager."
+      },
+      {
+        "chunkId": "chunk-security",
+        "anchor": "security",
+        "text": "Report phishing or suspicious messages to security@example.com immediately. Never share passwords or one-time codes in chat."
+      },
+      {
+        "chunkId": "chunk-password",
+        "anchor": "password-reset",
+        "text": "Password resets use the company SSO self-service page. If locked out, contact IT support via portal chat or support@example.com."
+      },
+      {
+        "chunkId": "chunk-onboarding",
+        "anchor": "onboarding",
+        "text": "New starters complete onboarding in the first week: laptop setup, handbook acknowledgement, and a buddy introduction scheduled by People Ops."
+      },
+      {
+        "chunkId": "chunk-accessibility",
+        "anchor": "accessibility",
+        "text": "We provide accessible formats on request, including large-print handbook excerpts and captioned training. Ask Office Admin for accessibility support."
+      },
+      {
+        "chunkId": "chunk-retention",
+        "anchor": "retention",
+        "text": "Case transcripts are retained for twelve months for audit, then deleted unless a legal hold applies. Mirrored knowledge documents follow source retention."
+      },
+      {
+        "chunkId": "chunk-after-hours",
+        "anchor": "after-hours",
+        "text": "After office hours the AI employee can still answer handbook questions. For urgent building access issues call the after-hours facilities line listed in the lobby."
+      },
+      {
+        "chunkId": "chunk-dress",
+        "anchor": "dress-code",
+        "text": "Dress code is smart casual in the office. Client meeting days may require business attire; check with your manager."
+      },
+      {
+        "chunkId": "chunk-parking",
+        "anchor": "parking",
+        "text": "Staff parking is available in Basement B with a registered permit. Visitors use the paid street parking or the public garage across the road."
+      },
+      {
+        "chunkId": "chunk-kitchen",
+        "anchor": "kitchen",
+        "text": "The kitchen has coffee, tea, and a shared fridge. Label personal food and clear leftovers every Friday afternoon."
+      },
+      {
+        "chunkId": "chunk-citations",
+        "anchor": "citations",
+        "text": "Grounded answers must include citations to handbook chunks. If retrieval returns no usable hits the AI employee must refuse or escalate rather than guess."
       }
     ]
   }

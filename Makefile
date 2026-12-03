@@ -18,8 +18,8 @@ smoke:
 	pnpm smoke
 
 eval:
-	@echo "Grounding eval harness — wire golden set in evals/grounding (M0 later)"
-	@ls evals/grounding || true
+	pnpm --filter @ai-employee/foundation-agent... build
+	pnpm eval
 
 test:
 	pnpm test
