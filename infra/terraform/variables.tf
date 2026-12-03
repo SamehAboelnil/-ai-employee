@@ -1,0 +1,146 @@
+variable "aws_region" {
+  description = "AWS region (AU residency default)."
+  type        = string
+  default     = "ap-southeast-2"
+}
+
+variable "environment" {
+  description = "Environment name (staging scaffold target)."
+  type        = string
+  default     = "staging"
+}
+
+variable "name_prefix" {
+  description = "Resource name prefix."
+  type        = string
+  default     = "ai-employee"
+}
+
+variable "vpc_cidr" {
+  description = "VPC CIDR."
+  type        = string
+  default     = "10.40.0.0/16"
+}
+
+variable "az_count" {
+  description = "How many AZs to use (2+ for RDS Multi-AZ)."
+  type        = number
+  default     = 2
+}
+
+variable "db_instance_class" {
+  description = "RDS instance class."
+  type        = string
+  default     = "db.t4g.medium"
+}
+
+variable "db_name" {
+  description = "Postgres database name."
+  type        = string
+  default     = "ai_employee"
+}
+
+variable "db_username" {
+  description = "Postgres master username."
+  type        = string
+  default     = "ai_employee"
+}
+
+variable "db_allocated_storage_gb" {
+  description = "RDS allocated storage (GB)."
+  type        = number
+  default     = 50
+}
+
+variable "db_multi_az" {
+  description = "Enable RDS Multi-AZ."
+  type        = bool
+  default     = false
+}
+
+variable "container_image_api" {
+  description = "Container image for the Fastify API (placeholder until ECR publishes)."
+  type        = string
+  default     = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+}
+
+variable "container_image_worker" {
+  description = "Container image for the worker."
+  type        = string
+  default     = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+}
+
+variable "container_image_portal" {
+  description = "Container image for the Next.js portal."
+  type        = string
+  default     = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+}
+
+variable "api_cpu" {
+  type    = number
+  default = 512
+}
+
+variable "api_memory" {
+  type    = number
+  default = 1024
+}
+
+variable "worker_cpu" {
+  type    = number
+  default = 512
+}
+
+variable "worker_memory" {
+  type    = number
+  default = 1024
+}
+
+variable "portal_cpu" {
+  type    = number
+  default = 512
+}
+
+variable "portal_memory" {
+  type    = number
+  default = 1024
+}
+
+variable "api_desired_count" {
+  type    = number
+  default = 1
+}
+
+variable "worker_desired_count" {
+  type    = number
+  default = 1
+}
+
+variable "portal_desired_count" {
+  type    = number
+  default = 1
+}
+
+variable "enable_nat_gateway" {
+  description = "Create a NAT gateway for private-subnet egress (costly; keep true for private ECS tasks)."
+  type        = bool
+  default     = true
+}
+
+variable "acm_certificate_arn" {
+  description = "Optional ACM cert ARN for HTTPS listeners. Empty = HTTP-only staging ALB."
+  type        = string
+  default     = ""
+}
+
+variable "bedrock_chat_model_id" {
+  description = "Bedrock Claude model ID (Sydney)."
+  type        = string
+  default     = "anthropic.claude-3-5-sonnet-20241022-v2:0"
+}
+
+variable "bedrock_embed_model_id" {
+  description = "Bedrock embedding model ID (Sydney)."
+  type        = string
+  default     = "amazon.titan-embed-text-v2:0"
+}

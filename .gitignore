@@ -11,3 +11,19 @@ coverage/
 *.log
 .pnpm-store/
 infra/compose/data/
+
+# Terraform (local state / plans — never commit)
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/tfplan
+infra/terraform/crash.log
+infra/terraform/crash.*.log
+infra/terraform/override.tf
+infra/terraform/override.tf.json
+infra/terraform/*_override.tf
+infra/terraform/*_override.tf.json
+infra/terraform/terraform.tfvars
+infra/terraform/backend.hcl
+# Keep .terraform.lock.hcl committed (provider pins).
+

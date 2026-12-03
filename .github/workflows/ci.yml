@@ -22,3 +22,21 @@ jobs:
       - run: pnpm test
       # Happy path without Docker/AWS (mock LLM + fixture KB)
       - run: pnpm smoke
+
+  # Terraform fmt + validate only — no AWS credentials, no plan/apply.
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+      - name: terraform init (no backend)
+        run: terraform init -backend=false
+      - name: terraform validate
+        run: terraform validate
