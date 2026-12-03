@@ -1,6 +1,6 @@
 /**
  * Shared Foundation contracts (types + Zod).
- * Foundation only — no vertical domain packs.
+ * PackRegistration is a domain-agnostic registry seam; vertical packs live under packs/.
  */
 export * from "./ids.js";
 export * from "./channels.js";

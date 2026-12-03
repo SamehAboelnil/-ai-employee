@@ -1,19 +1,25 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, beforeEach } from "node:test";
 import {
   EMPTY_PACKS,
   PackRegistrationSchema,
   loadPacks,
+  registerPack,
+  resetPackRegistry,
 } from "./pack.js";
 
-describe("PackRegistration M0 no-op", () => {
-  it("loadPacks returns zero packs", () => {
+describe("PackRegistration seam", () => {
+  beforeEach(() => {
+    resetPackRegistry();
+  });
+
+  it("loadPacks returns zero packs until something registers", () => {
     const packs = loadPacks();
     assert.deepEqual(packs, []);
     assert.equal(packs.length, EMPTY_PACKS.length);
   });
 
-  it("schema forces enabled:false (no vertical packs in foundation)", () => {
+  it("schema allows enabled packs (verticals live outside foundation)", () => {
     const ok = PackRegistrationSchema.safeParse({
       id: "demo",
       name: "Demo",
@@ -26,6 +32,18 @@ describe("PackRegistration M0 no-op", () => {
       name: "Example Vertical",
       enabled: true,
     });
-    assert.equal(enabledTrue.success, false);
+    assert.equal(enabledTrue.success, true);
+  });
+
+  it("registerPack makes packs visible to loadPacks", () => {
+    registerPack({
+      id: "example",
+      name: "Example",
+      enabled: true,
+    });
+    const packs = loadPacks();
+    assert.equal(packs.length, 1);
+    assert.equal(packs[0]?.id, "example");
+    assert.equal(packs[0]?.enabled, true);
   });
 });

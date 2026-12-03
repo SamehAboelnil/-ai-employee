@@ -2,7 +2,7 @@
 /**
  * Ban Property/PMS/arrears/tenancy/maintenance vertical concepts
  * under foundation packages and foundation-scoped app paths.
- * Vertical packs belong in packs/<vertical>/ later — never here.
+ * Vertical packs belong in packs/<vertical>/ — never here.
  *
  * Pure Node (no ripgrep) so CI runners work without extra apt packages.
  */
