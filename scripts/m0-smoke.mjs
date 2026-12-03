@@ -3,7 +3,12 @@
  * M0 local smoke — grounded FAQ, refuse, HITL takeover in audit.
  * Uses mock LLM + fixture KB; no real AWS.
  *
+ * Persistence:
+ *   - DATABASE_URL set (local `.env` after `make up` + `make migrate`) → Postgres Case/audit
+ *   - DATABASE_URL unset (CI) → in-memory fallback still passes
+ *
  * Usage:
+ *   make up && make migrate && pnpm smoke
  *   pnpm smoke                 # starts API child process
  *   SMOKE_EXTERNAL_API=1 pnpm smoke   # hit already-running API
  */
@@ -58,6 +63,20 @@ async function json(res) {
 
 async function runChecks() {
   console.log(`Smoke against ${BASE} (office=${OFFICE})`);
+
+  const health = await json(await fetch(`${BASE}/healthz`));
+  if (!health.ok) {
+    fail("healthz not ok", health);
+  } else {
+    const expectPg = Boolean(process.env.DATABASE_URL?.trim()) &&
+      process.env.RUNTIME_STORE !== "memory" &&
+      process.env.AUDIT_STORE !== "memory";
+    if (expectPg && health.persistence !== "postgres") {
+      fail("expected postgres persistence when DATABASE_URL set", health);
+    } else {
+      console.log(`OK healthz persistence=${health.persistence ?? "unknown"}`);
+    }
+  }
 
   // 0) RBAC — customer cannot takeover / hire; missing auth → 401
   const unauth = await fetch(`${BASE}/v1/offices/${OFFICE}/employee`);
@@ -247,7 +266,9 @@ async function runChecks() {
   if (process.exitCode) {
     console.error("\nM0 smoke FAILED");
   } else {
-    console.log("\nM0 smoke PASSED (mock LLM, fixture KB, stub SMS)");
+    console.log(
+      "\nM0 smoke PASSED (mock LLM, fixture KB, stub SMS; Case/audit via healthz.persistence)",
+    );
   }
 }
 

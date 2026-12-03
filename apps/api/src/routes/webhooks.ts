@@ -167,7 +167,7 @@ export async function webhookRoutes(app: FastifyInstance) {
         }
       }
 
-      const fresh = store.claimProviderMessage(
+      const fresh = await store.claimProviderMessage(
         inbound.officeId,
         inbound.provider,
         inbound.providerMessageId,
@@ -176,13 +176,17 @@ export async function webhookRoutes(app: FastifyInstance) {
         return reply.code(200).send({ ok: true, deduped: true });
       }
 
-      const caseRow = store.getOrCreateCase({
+      const caseRow = await store.getOrCreateCase({
         officeId: inbound.officeId,
         customerRef: inbound.customerRef,
         channel: inbound.channel,
       });
 
-      const isNew = store.listMessages(inbound.officeId, caseRow.id).length === 0;
+      const existingMessages = await store.listMessages(
+        inbound.officeId,
+        caseRow.id,
+      );
+      const isNew = existingMessages.length === 0;
       if (isNew) {
         await audit.append({
           officeId: inbound.officeId,
@@ -193,13 +197,14 @@ export async function webhookRoutes(app: FastifyInstance) {
         });
       }
 
-      store.addMessage({
+      await store.addMessage({
         officeId: inbound.officeId,
         caseId: caseRow.id,
         direction: "inbound",
         channel: inbound.channel,
         body: inbound.body,
         actor: inbound.customerRef,
+        provider: inbound.provider,
         providerMessageId: inbound.providerMessageId,
       });
       costMeter.recordMessages(inbound.officeId, 1);

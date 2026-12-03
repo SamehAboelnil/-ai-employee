@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { GenericAgent } from "@ai-employee/foundation-agent";
 import {
-  MemoryActivityWriter,
-  MemoryAuditWriter,
+  createAuditWriters,
+  type ActivityWriter,
+  type AuditWriter,
 } from "@ai-employee/foundation-audit";
 import {
   createChannelRegistry,
@@ -11,74 +12,113 @@ import {
 import { createLlmGateway } from "@ai-employee/foundation-llm";
 import { InMemoryCostMeter } from "@ai-employee/foundation-trust";
 import { createChatRetriever } from "./knowledge-runtime.js";
-import { store } from "./store.js";
+import {
+  createRuntimeStore,
+  setStore,
+  store,
+  type PersistenceMode,
+} from "./store.js";
 
-export const audit = new MemoryAuditWriter();
-export const activity = new MemoryActivityWriter();
-export const channels: ChannelRegistry = createChannelRegistry({
+const bootWriters = createAuditWriters({ mode: "memory" });
+export let audit: AuditWriter = bootWriters.audit;
+export let activity: ActivityWriter = bootWriters.activity;
+export let persistenceMode: PersistenceMode = "memory";
+export let channels: ChannelRegistry = createChannelRegistry({
   defaultOfficeId: store.demo.officeId,
 });
-export const portalChannel = channels.portal!;
+export let portalChannel: NonNullable<ChannelRegistry["portal"]> =
+  channels.portal!;
 /** Fixture by default; set KB_MODE=vector to use ingest/pgvector Retriever. */
 export const retriever = createChatRetriever();
 
 /** Shared per-office cost meters (tokens + messages) — no AWS required. */
 export const costMeter = new InMemoryCostMeter();
 
-export const llm = createLlmGateway({
+export let llm = createLlmGateway({
   costMeter,
   officeId: store.demo.officeId,
 });
 
-const emptyRetrievePolicy =
-  process.env.AGENT_EMPTY_RETRIEVE_POLICY === "escalate"
-    ? "escalate"
-    : "refuse";
+export let agent: GenericAgent = null as unknown as GenericAgent;
 
-export const agent = new GenericAgent({
-  retriever,
-  llm,
-  audit,
-  activity,
-  emptyRetrievePolicy,
-  budgets: {
-    maxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS ?? 6),
-    maxLlmCalls: Number(process.env.AGENT_MAX_LLM_CALLS ?? 3),
-    maxTokens: Number(process.env.AGENT_MAX_TOKENS ?? 8000),
-    wallClockMs: Number(process.env.AGENT_WALL_CLOCK_MS ?? 30_000),
-  },
-  loadCase: async (officeId, caseId) => store.loadCase(officeId, caseId),
-  saveOutbound: async ({ officeId, caseId, body, actor }) => {
-    const caseRow = store.loadCase(officeId, caseId);
-    const channel = (caseRow?.channel ?? "portal") as
-      | "portal"
-      | "sms"
-      | "email"
-      | "whatsapp";
-    store.addMessage({
-      officeId,
-      caseId,
-      direction: "outbound",
-      channel,
-      body,
-      actor,
-    });
-    costMeter.recordMessages(officeId, 1);
-    if (channel === "sms") costMeter.recordSmsSegments(officeId, 1);
-    const adapter = channels[channel] ?? portalChannel;
-    await adapter.send(officeId, caseRow?.customerRef ?? "portal-customer", {
-      body,
-    });
-  },
-  markDisclosure: async (officeId, caseId) => {
-    store.markDisclosure(officeId, caseId);
-  },
-  createInternalTask: async ({ officeId, caseId, title }) => {
-    return store.createInternalTask({
-      id: randomUUID(),
-      officeId,
-      caseId,
-      title,
-    });
-  },
-});
+function buildAgent(): GenericAgent {
+  const emptyRetrievePolicy =
+    process.env.AGENT_EMPTY_RETRIEVE_POLICY === "escalate"
+      ? "escalate"
+      : "refuse";
+
+  return new GenericAgent({
+    retriever,
+    llm,
+    audit,
+    activity,
+    emptyRetrievePolicy,
+    budgets: {
+      maxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS ?? 6),
+      maxLlmCalls: Number(process.env.AGENT_MAX_LLM_CALLS ?? 3),
+      maxTokens: Number(process.env.AGENT_MAX_TOKENS ?? 8000),
+      wallClockMs: Number(process.env.AGENT_WALL_CLOCK_MS ?? 30_000),
+    },
+    loadCase: async (officeId, caseId) => store.loadCase(officeId, caseId),
+    saveOutbound: async ({ officeId, caseId, body, actor }) => {
+      const caseRow = await store.loadCase(officeId, caseId);
+      const channel = (caseRow?.channel ?? "portal") as
+        | "portal"
+        | "sms"
+        | "email"
+        | "whatsapp";
+      await store.addMessage({
+        officeId,
+        caseId,
+        direction: "outbound",
+        channel,
+        body,
+        actor,
+      });
+      costMeter.recordMessages(officeId, 1);
+      if (channel === "sms") costMeter.recordSmsSegments(officeId, 1);
+      const adapter = channels[channel] ?? portalChannel;
+      await adapter.send(officeId, caseRow?.customerRef ?? "portal-customer", {
+        body,
+      });
+    },
+    markDisclosure: async (officeId, caseId) => {
+      await store.markDisclosure(officeId, caseId);
+    },
+    createInternalTask: async ({ officeId, caseId, title }) => {
+      return store.createInternalTask({
+        id: randomUUID(),
+        officeId,
+        caseId,
+        title,
+      });
+    },
+  });
+}
+
+/**
+ * Wire Case/Session + audit to Postgres when DATABASE_URL is set;
+ * otherwise keep in-memory (CI / no Compose).
+ */
+export async function initAppContext(): Promise<void> {
+  const runtime = createRuntimeStore();
+  setStore(runtime);
+  await runtime.ready();
+  persistenceMode = runtime.mode;
+
+  const writers = createAuditWriters({ mode: runtime.mode });
+  audit = writers.audit;
+  activity = writers.activity;
+
+  channels = createChannelRegistry({
+    defaultOfficeId: store.demo.officeId,
+  });
+  portalChannel = channels.portal!;
+
+  llm = createLlmGateway({
+    costMeter,
+    officeId: store.demo.officeId,
+  });
+
+  agent = buildAgent();
+}

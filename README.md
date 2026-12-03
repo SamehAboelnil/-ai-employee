@@ -19,15 +19,15 @@ Full walkthrough: **[docs/local-dev.md](docs/local-dev.md)**
 
 ```bash
 pnpm install
-cp .env.example .env          # LLM_MODE=mock, fixture KB, stub channels
+cp .env.example .env          # LLM_MODE=mock, fixture KB, stub channels, DATABASE_URL
 make up                       # Postgres+pgvector, S3 mock, Mailpit
 pnpm build
-make migrate
-make proto                    # demo office + handbook sanity
+make migrate                  # cases/messages/audit_events/outbox (+ KB)
+make proto                    # demo office + handbook sanity (seeds Postgres when URL set)
 pnpm --filter @ai-employee/api dev
 pnpm --filter @ai-employee/worker dev
 pnpm --filter @ai-employee/portal dev
-make smoke                    # grounded + refuse + takeover audit (no AWS)
+make smoke                    # grounded + refuse + takeover audit (no AWS; uses Postgres if DATABASE_URL set)
 make eval                     # golden cite-or-refuse set (fixture KB + mock LLM)
 ```
 
@@ -90,6 +90,9 @@ curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 | --- | --- | --- |
 | `LLM_MODE` | `mock` | `mock` · `bedrock` · `anthropic` |
 | `LLM_ALLOW_NON_AU_FALLBACK` | `false` | Required for non-AU Anthropic |
+| `DATABASE_URL` | Compose default | Case/Session + audit + employee in Postgres; unset → memory |
+| `RUNTIME_STORE` | (auto) | `memory` \| `postgres` override for Case/Session store |
+| `AUDIT_STORE` | (auto) | `memory` \| `postgres` override for audit/activity |
 | `KB_MODE` | `fixture` | Chat Retriever (`fixture` \| `vector`) |
 | `KB_STORE` | `memory` | Registry (`memory` \| `postgres`) |
 | `EMBED_MODE` | `stub` | Local deterministic embeddings |

@@ -1,6 +1,7 @@
 import "./load-env.js";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import { initAppContext, persistenceMode } from "./app-context.js";
 import { chatRoutes } from "./routes/chat.js";
 import { knowledgeRoutes } from "./routes/knowledge.js";
 import { officeRoutes } from "./routes/office.js";
@@ -11,6 +12,8 @@ const port = Number(process.env.API_PORT ?? 3001);
 const host = process.env.API_HOST ?? "0.0.0.0";
 
 async function main() {
+  await initAppContext();
+
   const app = Fastify({
     logger: true,
     // Keep raw body available for webhook HMAC (JSON still parsed).
@@ -59,9 +62,11 @@ async function main() {
     {
       officeId: store.demo.officeId,
       employee: store.demo.employeeName,
+      persistence: persistenceMode,
       kbMode: process.env.KB_MODE ?? "fixture",
       kbStore: process.env.KB_STORE ?? "memory",
       llmMode: process.env.LLM_MODE ?? "mock",
+      databaseUrlSet: Boolean(process.env.DATABASE_URL?.trim()),
     },
     "AI Employee API ready (Foundation M0 local)",
   );

@@ -18,7 +18,9 @@
     "test": "echo 'no tests yet'"
   },
   "dependencies": {
-    "@ai-employee/foundation-contracts": "workspace:*"
+    "@ai-employee/foundation-contracts": "workspace:*",
+    "@ai-employee/foundation-db": "workspace:*",
+    "drizzle-orm": "^0.38.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

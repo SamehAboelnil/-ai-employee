@@ -5,8 +5,10 @@ import {
   type KnowledgeSourceRegistry,
   type Retriever,
 } from "@ai-employee/foundation-knowledge";
-import { createDb, offices, tenants } from "@ai-employee/foundation-db";
-import { eq } from "drizzle-orm";
+import {
+  createDb,
+  ensureDemoOfficeSeed,
+} from "@ai-employee/foundation-db";
 import { store } from "./store.js";
 
 /**
@@ -38,32 +40,15 @@ export function createChatRetriever(): Retriever {
   return fixtureRetriever;
 }
 
+/** Seed demo tenant/office/employee when Postgres is available. */
 export async function ensureDemoOfficeInDb(): Promise<void> {
-  if (kbStoreMode !== "postgres") return;
+  if (!process.env.DATABASE_URL?.trim()) return;
   const db = createDb();
-  const officeId = store.demo.officeId;
-  const tenantId = store.demo.tenantId;
-
-  const existingOffice = await db
-    .select()
-    .from(offices)
-    .where(eq(offices.id, officeId))
-    .limit(1);
-  if (existingOffice[0]) return;
-
-  const existingTenant = await db
-    .select()
-    .from(tenants)
-    .where(eq(tenants.id, tenantId))
-    .limit(1);
-  if (!existingTenant[0]) {
-    await db.insert(tenants).values({ id: tenantId, name: "Demo Tenant" });
-  }
-  await db.insert(offices).values({
-    id: officeId,
-    tenantId,
-    name: "Demo Office",
-    status: "active",
-    policyJson: {},
+  await ensureDemoOfficeSeed(db, {
+    tenantId: store.demo.tenantId,
+    officeId: store.demo.officeId,
+    employeeId: store.demo.employeeId,
+    employeeName: store.demo.employeeName,
+    jobScopeText: store.employee.jobScope,
   });
 }
