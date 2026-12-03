@@ -1,6 +1,14 @@
 import { registerPropertyOfficePack } from "@ai-employee/pack-property-office";
 import type { PackRegistration } from "@ai-employee/foundation-contracts";
 
+export {
+  loadPackToolHandlers,
+  resetPackRuntimeState,
+  resolvePackToolHandlers,
+  type PackToolHandlers,
+  type ResolvePackToolHandlersOptions,
+} from "./pack-tools.js";
+
 /**
  * Register enabled vertical packs into the Foundation registry.
  * Apps import this package (not individual verticals) so foundation paths

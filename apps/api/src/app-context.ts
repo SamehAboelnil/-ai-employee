@@ -11,7 +11,10 @@ import {
 } from "@ai-employee/foundation-channels";
 import { createLlmGateway } from "@ai-employee/foundation-llm";
 import { InMemoryCostMeter } from "@ai-employee/foundation-trust";
-import { registerEnabledPacks } from "@ai-employee/packs-boot";
+import {
+  loadPackToolHandlers,
+  registerEnabledPacks,
+} from "@ai-employee/packs-boot";
 import { createChatRetriever } from "./knowledge-runtime.js";
 import { enqueueChannelSend } from "./outbox-runtime.js";
 import {
@@ -105,6 +108,8 @@ function buildAgent(): GenericAgent {
         title,
       });
     },
+    resolveEmployeePackId: async () => store.employee.packId,
+    loadPackToolHandlers,
   });
 }
 
