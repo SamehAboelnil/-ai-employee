@@ -2,12 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import type {
   AgentBudget,
   Citation,
+  PackToolSpec,
   TurnInput,
   TurnResult,
 } from "@ai-employee/foundation-contracts";
+import { getPack } from "@ai-employee/foundation-contracts";
 import type { ActivityWriter, AuditWriter } from "@ai-employee/foundation-audit";
 import type { Retriever } from "@ai-employee/foundation-knowledge";
-import type { LlmGateway } from "@ai-employee/foundation-llm";
+import type { LlmGateway, LlmToolSpec } from "@ai-employee/foundation-llm";
 import { BudgetTracker, DEFAULT_BUDGETS } from "./budgets.js";
 import { ToolBus, type ToolHandler } from "./toolbus.js";
 
@@ -88,8 +90,11 @@ export type GenericAgentDeps = {
   }) => Promise<Record<string, ToolHandler> | null | undefined>;
   /**
    * Select a bound pack tool mid-turn from inbound text (mock/CI path).
+   * Used when `llm.supportsNativeTools` is false (MockLlmGateway).
    * Host/apps supply via packs-boot — Foundation never imports verticals.
    * Return null to skip and continue cite-or-refuse.
+   * When Bedrock native tool_use is available, GenericAgent prefers that
+   * and does not call this router.
    */
   routePackTool?: (args: {
     officeId: string;
@@ -107,7 +112,8 @@ const DISCLOSURE =
 
 /**
  * Thin GenericAgent — not LangChain.
- * Loop: HITL check → bind pack tools → optional pack route/invoke →
+ * Loop: HITL check → bind pack tools → optional pack route/invoke
+ * (Bedrock native tool_use when `llm.supportsNativeTools`, else host routePackTool) →
  * search_kb → cite-or-refuse (or pack-handled reply) → draft → send.
  * Budgets enforced; ToolBus is the only tool surface (5 foundation + optional pack).
  */
@@ -528,7 +534,10 @@ export class GenericAgent {
   }
 
   /**
-   * Host router picks an opaque pack tool; Foundation only invokes if bound.
+   * Mid-turn pack tool selection:
+   * - Bedrock (`llm.supportsNativeTools`): Converse tool_use over bound pack specs
+   * - Mock/CI: host `routePackTool` keyword heuristics
+   * Foundation only invokes tools that are already bound on ToolBus.
    */
   private async maybeInvokeRoutedPackTool(args: {
     input: TurnInput;
@@ -538,13 +547,98 @@ export class GenericAgent {
     query: string;
     bound: PackToolBindResult;
   }): Promise<PackToolInvocation | null> {
+    const { bound, tracker } = args;
+    if (!bound.packId || bound.pack.length === 0 || !tracker.canInvokeTool()) {
+      return null;
+    }
+
+    if (this.deps.llm.supportsNativeTools) {
+      return this.maybeInvokeNativePackTool(args);
+    }
+
+    return this.maybeInvokeHostRoutedPackTool(args);
+  }
+
+  /** Bedrock/Claude native tool_use over bound pack tool specs from the registry. */
+  private async maybeInvokeNativePackTool(args: {
+    input: TurnInput;
+    turnId: string;
+    tracker: BudgetTracker;
+    caseRow: CaseState;
+    query: string;
+    bound: PackToolBindResult;
+  }): Promise<PackToolInvocation | null> {
     const { input, turnId, tracker, caseRow, query, bound } = args;
-    if (
-      !bound.packId ||
-      bound.pack.length === 0 ||
-      !this.deps.routePackTool ||
-      !tracker.canInvokeTool()
-    ) {
+    if (!bound.packId || !tracker.canInvokeLlm()) return null;
+
+    const tools = packToolsForLlm(bound.packId, bound.pack);
+    if (tools.length === 0) return null;
+
+    let toolCalls;
+    try {
+      const routed = await this.deps.llm.complete({
+        messages: [
+          {
+            role: "system",
+            content:
+              "You may call at most one office workflow tool when the customer message clearly needs it. " +
+              "Do not call tools for handbook/FAQ/policy questions — leave those for knowledge retrieval. " +
+              "When calling a tool, include officeId, caseId, channel, and customerRef from context in the input when relevant.\n" +
+              `officeId=${input.officeId}\n` +
+              `caseId=${input.caseId}\n` +
+              `channel=${caseRow.channel}\n` +
+              `customerRef=${caseRow.customerRef}`,
+          },
+          { role: "user", content: query },
+        ],
+        tools,
+        toolChoice: "auto",
+        maxTokens: Math.min(512, this.budgets.maxTokens - tracker.tokensUsed),
+      });
+      tracker.recordLlm(
+        (routed.inputTokens ?? 0) + (routed.outputTokens ?? 0),
+      );
+      toolCalls = routed.toolCalls;
+    } catch {
+      return null;
+    }
+
+    const call = toolCalls?.[0];
+    if (!call?.name || !bound.pack.includes(call.name)) {
+      return null;
+    }
+
+    const mergedInput = mergeNativePackToolInput({
+      modelInput: call.input ?? {},
+      officeId: input.officeId,
+      caseId: input.caseId,
+      channel: caseRow.channel,
+      customerRef: caseRow.customerRef,
+      query,
+    });
+
+    return this.invokeRoutedPackTool({
+      input,
+      turnId,
+      tracker,
+      packId: bound.packId,
+      tool: call.name,
+      toolInput: mergedInput,
+      reason: "bedrock_tool_use",
+    });
+  }
+
+  /** Host keyword router (mock/CI) — vertical heuristics stay in packs-boot, not foundation-*. */
+  private async maybeInvokeHostRoutedPackTool(args: {
+    input: TurnInput;
+    turnId: string;
+    tracker: BudgetTracker;
+    caseRow: CaseState;
+    query: string;
+    bound: PackToolBindResult;
+  }): Promise<PackToolInvocation | null> {
+    const { input, turnId, tracker, caseRow, query, bound } = args;
+    if (!bound.packId || !this.deps.routePackTool) {
       return null;
     }
 
@@ -567,15 +661,37 @@ export class GenericAgent {
       return null;
     }
 
+    return this.invokeRoutedPackTool({
+      input,
+      turnId,
+      tracker,
+      packId: bound.packId,
+      tool: route.tool,
+      toolInput: route.input ?? {},
+      reason: route.reason ?? "host_route",
+    });
+  }
+
+  private async invokeRoutedPackTool(args: {
+    input: TurnInput;
+    turnId: string;
+    tracker: BudgetTracker;
+    packId: string;
+    tool: string;
+    toolInput: Record<string, unknown>;
+    reason: string;
+  }): Promise<PackToolInvocation | null> {
+    const { input, turnId, tracker, packId, tool, toolInput, reason } = args;
+
     await this.deps.audit.append({
       officeId: input.officeId,
       caseId: input.caseId,
       actor: "employee",
       type: "pack.tool.routed",
       payload: {
-        packId: bound.packId,
-        tool: route.tool,
-        reason: route.reason ?? null,
+        packId,
+        tool,
+        reason,
       },
     });
     await this.deps.activity.emit({
@@ -583,8 +699,8 @@ export class GenericAgent {
       caseId: input.caseId,
       turnId,
       type: "agent.drafting",
-      statusLine: `Using pack tool ${route.tool}`,
-      payload: { packTool: route.tool, packId: bound.packId },
+      statusLine: `Using pack tool ${tool}`,
+      payload: { packTool: tool, packId, reason },
     });
 
     if (!tracker.canInvokeTool()) {
@@ -592,11 +708,8 @@ export class GenericAgent {
     }
 
     try {
-      const result = await this.toolBus.invoke(
-        route.tool,
-        route.input ?? {},
-      );
-      return { tool: route.tool, result, reason: route.reason };
+      const result = await this.toolBus.invoke(tool, toolInput);
+      return { tool, result, reason };
     } catch {
       // Non-fatal — fall through to cite-or-refuse.
       return null;
@@ -843,4 +956,71 @@ function summarizePackResult(result: unknown): string {
   } catch {
     return String(result);
   }
+}
+
+/**
+ * Map registry PackToolSpec → LlmToolSpec for Bedrock toolConfig.
+ * Uses getPack (opaque registry) — no vertical imports under foundation-*.
+ */
+function packToolsForLlm(
+  packId: string,
+  boundNames: string[],
+): LlmToolSpec[] {
+  const available = new Set(boundNames);
+  const registered = getPack(packId)?.tools ?? [];
+  const fromRegistry = registered.filter((t) => available.has(t.name));
+  const specs: PackToolSpec[] =
+    fromRegistry.length > 0
+      ? fromRegistry
+      : boundNames.map((name) => ({
+          name,
+          description: `Pack tool ${name}`,
+        }));
+
+  return specs.map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: t.inputSchema ?? {
+      type: "object",
+      properties: {},
+      additionalProperties: true,
+    },
+  }));
+}
+
+/**
+ * Host-forced turn ids overlay model tool_use input so pack handlers always
+ * see the active office/case even if the model omits them.
+ */
+function mergeNativePackToolInput(args: {
+  modelInput: Record<string, unknown>;
+  officeId: string;
+  caseId: string;
+  channel: string;
+  customerRef: string;
+  query: string;
+}): Record<string, unknown> {
+  const { modelInput, officeId, caseId, channel, customerRef, query } = args;
+  return {
+    ...modelInput,
+    officeId,
+    caseId:
+      typeof modelInput.caseId === "string" && modelInput.caseId
+        ? modelInput.caseId
+        : caseId,
+    channel:
+      typeof modelInput.channel === "string" && modelInput.channel
+        ? modelInput.channel
+        : channel,
+    customerRef:
+      typeof modelInput.customerRef === "string" && modelInput.customerRef
+        ? modelInput.customerRef
+        : customerRef,
+    // Common pack fields when the model only supplies a free-text body.
+    ...(typeof modelInput.body !== "string" &&
+    typeof modelInput.inboundText !== "string" &&
+    typeof modelInput.subject !== "string"
+      ? { body: query, inboundText: query }
+      : {}),
+  };
 }

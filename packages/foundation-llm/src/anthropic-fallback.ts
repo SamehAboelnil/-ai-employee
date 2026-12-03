@@ -15,9 +15,11 @@ export type AnthropicFallbackOptions = {
 
 /**
  * Non-AU Anthropic Messages API — only when LLM_ALLOW_NON_AU_FALLBACK=true.
- * Off by default per residency lock.
+ * Off by default per residency lock. Native tools not wired (Bedrock path owns tool_use).
  */
 export class AnthropicFallbackGateway implements LlmGateway {
+  readonly supportsNativeTools = false;
+
   private config: LlmConfig;
   private meter: TokenMeter;
   private officeId?: string;
