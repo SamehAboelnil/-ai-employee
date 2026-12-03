@@ -26,17 +26,23 @@ function portalShapeFromHealth(args: {
   chunks: number;
   lastSyncAt: string | null;
   config: Record<string, unknown>;
+  type?: string;
   preview?: { title: string; section: string; excerpt: string };
 }): KbSourceState {
+  const spaceKey =
+    typeof args.config.spaceKey === "string" ? args.config.spaceKey : undefined;
   const filename =
     typeof args.config.filename === "string"
       ? args.config.filename
       : typeof args.config.title === "string"
         ? args.config.title
-        : `source-${args.id.slice(0, 8)}`;
+        : spaceKey
+          ? `Confluence · ${spaceKey}`
+          : `source-${args.id.slice(0, 8)}`;
   return {
     id: args.id,
     filename,
+    type: args.type,
     status:
       args.status === "healthy" || args.status === "failed" || args.status === "syncing"
         ? args.status
@@ -80,11 +86,26 @@ export async function knowledgeRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: "invalid_type" });
     }
 
-    if (parsed.data.type !== "upload" && parsed.data.type !== "url") {
+    if (
+      parsed.data.type !== "upload" &&
+      parsed.data.type !== "url" &&
+      parsed.data.type !== "confluence"
+    ) {
       return reply.code(400).send({
         error: "unsupported_type",
-        message: "M0 ships upload + url; confluence/google_drive after spike",
+        message:
+          "Supported: upload, url, confluence (google_drive deferred)",
       });
+    }
+
+    if (parsed.data.type === "confluence") {
+      const spaceKey = parsed.data.config?.spaceKey;
+      if (typeof spaceKey !== "string" || spaceKey.trim().length === 0) {
+        return reply.code(400).send({
+          error: "invalid_config",
+          message: "confluence requires config.spaceKey",
+        });
+      }
     }
 
     try {
@@ -180,6 +201,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
       chunks: report.chunks,
       lastSyncAt: report.syncedAt,
       config: health?.config ?? {},
+      type: health?.type,
       preview,
     });
     store.kb = {
@@ -213,6 +235,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
       chunks: health.chunks,
       lastSyncAt: health.lastSyncAt,
       config: health.config,
+      type: health.type,
     });
   });
 
@@ -233,6 +256,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
           chunks: health?.chunks ?? 0,
           lastSyncAt: s.lastSyncAt,
           config: health?.config ?? s.configJson,
+          type: s.type,
         });
       }),
     );

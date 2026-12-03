@@ -4,9 +4,12 @@ import { useEffect, useState, useTransition } from "react";
 import {
   connectChannel,
   fetchEmployee,
+  fetchKbSources,
+  registerKbSource,
   saveEmployee,
   syncKb,
   type Employee,
+  type KbSource,
 } from "@/lib/api";
 
 type Props = { onSaved: () => void };
@@ -15,6 +18,10 @@ export function HireScreen({ onSaved }: Props) {
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [name, setName] = useState("Alex");
   const [jobScope, setJobScope] = useState("");
+  const [spaceKey, setSpaceKey] = useState("HANDBOOK");
+  const [confluenceSource, setConfluenceSource] = useState<KbSource | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -26,6 +33,14 @@ export function HireScreen({ onSaved }: Props) {
         setJobScope(e.jobScope);
       })
       .catch((err) => setError(String(err)));
+    void fetchKbSources()
+      .then((r) => {
+        const cf = r.sources.find((s) => s.type === "confluence");
+        if (cf) setConfluenceSource(cf);
+      })
+      .catch(() => {
+        /* KB list is optional on first paint */
+      });
   }, []);
 
   function saveAndSync() {
@@ -37,11 +52,31 @@ export function HireScreen({ onSaved }: Props) {
         await connectChannel("sms");
         await connectChannel("email");
         await connectChannel("whatsapp");
-        const sources = await (
-          await import("@/lib/api")
-        ).fetchKbSources();
-        const id = sources.sources[0]?.id;
-        if (id) await syncKb(id);
+
+        let confluenceId = confluenceSource?.id;
+        if (!confluenceId && spaceKey.trim()) {
+          const created = await registerKbSource({
+            type: "confluence",
+            config: {
+              spaceKey: spaceKey.trim(),
+              title: `Confluence · ${spaceKey.trim()}`,
+            },
+          });
+          confluenceId = created.id;
+        }
+
+        const sources = await fetchKbSources();
+        const cf =
+          sources.sources.find((s) => s.id === confluenceId) ??
+          sources.sources.find((s) => s.type === "confluence");
+        if (cf) {
+          const synced = await syncKb(cf.id);
+          setConfluenceSource(synced.source);
+        } else {
+          const fixtureId = sources.sources[0]?.id;
+          if (fixtureId) await syncKb(fixtureId);
+        }
+
         const refreshed = await fetchEmployee();
         setEmployee(refreshed);
         onSaved();
@@ -50,6 +85,8 @@ export function HireScreen({ onSaved }: Props) {
       }
     });
   }
+
+  const confluenceStatus = confluenceSource?.status ?? "not connected";
 
   return (
     <section>
@@ -127,9 +164,40 @@ export function HireScreen({ onSaved }: Props) {
           })}
         </div>
 
-        <div className="connect-row">
-          <span>Knowledge</span>
-          <span className="quiet">handbook-v2.pdf (fixture)</span>
+        <div style={{ margin: "0.5rem 0 1rem" }}>
+          <div className="quiet" style={{ marginBottom: "0.35rem" }}>
+            Knowledge
+          </div>
+          <div className="connect-row">
+            <span>Fixture handbook</span>
+            <span className="quiet">handbook-v2.pdf</span>
+          </div>
+          <div className="field" style={{ marginTop: "0.75rem" }}>
+            <label htmlFor="hire-confluence-space">
+              Confluence space key (primary KB)
+            </label>
+            <input
+              id="hire-confluence-space"
+              value={spaceKey}
+              onChange={(e) => setSpaceKey(e.target.value)}
+              placeholder="HANDBOOK"
+              disabled={Boolean(confluenceSource)}
+            />
+          </div>
+          <div className="connect-row">
+            <span>Confluence Cloud</span>
+            <span
+              className="status-dot"
+              data-tone={confluenceSource?.status === "healthy" ? "ok" : undefined}
+            >
+              {confluenceStatus}
+            </span>
+          </div>
+          <p className="quiet" style={{ marginTop: "0.35rem", fontSize: "0.85rem" }}>
+            Default <code>CONFLUENCE_MODE=mock</code> syncs fixture pages (no
+            live Atlassian). Set live credentials in <code>.env</code> for a
+            real space.
+          </p>
         </div>
 
         <div style={{ marginTop: "1.25rem" }}>

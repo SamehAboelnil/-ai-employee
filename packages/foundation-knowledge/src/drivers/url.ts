@@ -1,5 +1,6 @@
 import type { SyncReport } from "@ai-employee/foundation-contracts";
 import type { Embedder } from "../embedder.js";
+import { htmlToText } from "../html-to-text.js";
 import { ingestDocument } from "../ingest.js";
 import type { KnowledgeSourceDriver } from "../retriever.js";
 import type { KnowledgeStore } from "../store.js";
@@ -38,26 +39,6 @@ const defaultFetcher: UrlFetcher = async (url) => {
   const body = await res.text();
   return { body, contentType, finalUrl: res.url };
 };
-
-function htmlToText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_, _n, title) => `\n# ${stripTags(title)}\n`)
-    .replace(/<\/(p|div|br|li|tr)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/\s+\n/g, "\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
-}
-
-function stripTags(value: string): string {
-  return value.replace(/<[^>]+>/g, "").trim();
-}
 
 export class UrlSourceDriver implements KnowledgeSourceDriver {
   readonly type = "url" as const;

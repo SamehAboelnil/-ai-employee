@@ -24,6 +24,9 @@ export const SECRET_ENV_NAMES = {
   bedrockRegion: "BEDROCK_REGION",
   s3AccessKey: "S3_ACCESS_KEY",
   s3SecretKey: "S3_SECRET_KEY",
+  confluenceBaseUrl: "CONFLUENCE_BASE_URL",
+  confluenceEmail: "CONFLUENCE_EMAIL",
+  confluenceApiToken: "CONFLUENCE_API_TOKEN",
 } as const;
 
 export type SecretEnvName =

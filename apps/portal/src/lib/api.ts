@@ -78,6 +78,7 @@ export type Employee = {
 export type KbSource = {
   id: string;
   filename: string;
+  type?: string;
   status: string;
   chunkCount: number;
   syncedAt: string | null;
@@ -132,7 +133,10 @@ export async function connectChannel(type: string) {
   );
 }
 
-export async function fetchKbSources(): Promise<{ sources: KbSource[] }> {
+export async function fetchKbSources(): Promise<{
+  sources: KbSource[];
+  drivers?: string[];
+}> {
   return json(
     await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources`),
   );
@@ -144,6 +148,19 @@ export async function syncKb(id: string): Promise<{ ok: boolean; source: KbSourc
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources/${id}/sync`,
       { method: "POST" },
     ),
+  );
+}
+
+export async function registerKbSource(body: {
+  type: "upload" | "url" | "confluence";
+  config: Record<string, unknown>;
+}): Promise<{ id: string; type: string; status: string }> {
+  return json(
+    await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   );
 }
 
