@@ -1,30 +1,52 @@
+import { redact } from "@ai-employee/foundation-trust";
 import type { ChatRequest, ChatResponse, LlmGateway } from "./gateway.js";
+import { noopMeter, type TokenMeter } from "./meter.js";
+
+export type MockLlmOptions = {
+  meter?: TokenMeter;
+  officeId?: string;
+};
 
 /**
  * Local mock — drafts a grounded-looking reply from context snippets
- * without calling Bedrock. Swap for Bedrock gateway in staging.
+ * without calling Bedrock. Default for laptop / CI.
  */
 export class MockLlmGateway implements LlmGateway {
+  private meter: TokenMeter;
+  private officeId?: string;
+
+  constructor(opts: MockLlmOptions = {}) {
+    this.meter = opts.meter ?? noopMeter;
+    this.officeId = opts.officeId;
+  }
+
   async complete(req: ChatRequest): Promise<ChatResponse> {
-    const system = req.messages.find((m) => m.role === "system")?.content ?? "";
-    const user = req.messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
+    const system = redact(
+      req.messages.find((m) => m.role === "system")?.content ?? "",
+    );
+    const user = redact(
+      req.messages.filter((m) => m.role === "user").at(-1)?.content ?? "",
+    );
 
     if (system.includes("REFUSE")) {
+      const content =
+        "I don't have enough grounded knowledge to answer that. Would you like me to escalate to a human?";
+      await this.meter.recordLlmTokens(this.officeId, 70);
       return {
-        content:
-          "I don't have enough grounded knowledge to answer that. Would you like me to escalate to a human?",
+        content,
         inputTokens: 40,
         outputTokens: 30,
         model: "mock",
       };
     }
 
-    const excerptMatch = system.match(/EXCERPT:\s*(.+?)(?:\n|$)/s);
+    const excerptMatch = system.match(/EXCERPT:\s*(.+?)(?:\nCite:|$)/s);
     const excerpt = excerptMatch?.[1]?.trim();
     const content = excerpt
       ? `Based on our handbook: ${excerpt.slice(0, 400)}\n\n(Cited from local knowledge.)`
       : `I received: "${user.slice(0, 200)}". Please connect a knowledge source for grounded answers.`;
 
+    await this.meter.recordLlmTokens(this.officeId, 140);
     return {
       content,
       inputTokens: 80,
@@ -34,8 +56,12 @@ export class MockLlmGateway implements LlmGateway {
   }
 
   async embed(texts: string[]): Promise<number[][]> {
-    // Deterministic fake 384-d vectors for local fixture retrieve.
-    return texts.map((t) => fakeEmbed(t, 384));
+    const vectors = texts.map((t) => fakeEmbed(redact(t), 384));
+    await this.meter.recordEmbedTokens(
+      this.officeId,
+      texts.reduce((n, t) => n + Math.max(1, Math.ceil(t.length / 4)), 0),
+    );
+    return vectors;
   }
 }
 
@@ -47,15 +73,4 @@ function fakeEmbed(text: string, dims: number): number[] {
   }
   const norm = Math.sqrt(out.reduce((s, v) => s + v * v, 0)) || 1;
   return out.map((v) => v / norm);
-}
-
-export function createLlmGateway(): LlmGateway {
-  const mode = process.env.LLM_MODE ?? "mock";
-  if (mode === "bedrock") {
-    // Bedrock client lands in agent-llm lane; mock is default for laptop.
-    console.warn(
-      "LLM_MODE=bedrock requested but Bedrock client not wired yet — using mock",
-    );
-  }
-  return new MockLlmGateway();
 }

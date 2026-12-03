@@ -3,8 +3,14 @@ import {
   PortalChatRequestSchema,
   type PortalChatResponse,
 } from "@ai-employee/foundation-contracts";
+import { z } from "zod";
 import { activity, agent, audit } from "../app-context.js";
 import { store } from "../store.js";
+
+const HumanMessageSchema = z.object({
+  body: z.string().min(1),
+  actor: z.string().min(1).default("office-admin"),
+});
 
 export async function chatRoutes(app: FastifyInstance) {
   app.post<{
@@ -82,6 +88,7 @@ export async function chatRoutes(app: FastifyInstance) {
             title: c.title,
             excerpt: c.excerpt,
             score: c.score,
+            anchor: c.anchor,
           }))
         : [];
 
@@ -109,7 +116,7 @@ export async function chatRoutes(app: FastifyInstance) {
     return {
       case: caseRow,
       messages: store.listMessages(officeId, caseId),
-      employee: store.demo.employeeName,
+      employee: store.employee.name,
     };
   });
 
@@ -148,7 +155,50 @@ export async function chatRoutes(app: FastifyInstance) {
       type: "hitl.takeover",
       payload: {},
     });
+    const { activity: activityWriter } = await import("../app-context.js");
+    await activityWriter.emit({
+      officeId,
+      caseId,
+      turnId: "00000000-0000-4000-8000-000000000000",
+      type: "agent.paused",
+      statusLine: "Paused — human takeover",
+      payload: { actor },
+    });
     return { ok: true, case: row };
+  });
+
+  app.post<{
+    Params: { officeId: string; caseId: string };
+    Body: unknown;
+  }>("/v1/offices/:officeId/cases/:caseId/messages", async (req, reply) => {
+    const { officeId, caseId } = req.params;
+    const caseRow = store.loadCase(officeId, caseId);
+    if (!caseRow) return reply.code(404).send({ error: "not_found" });
+
+    const parsed = HumanMessageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "invalid_body" });
+    }
+    if (!caseRow.takenOverBy) {
+      return reply.code(409).send({ error: "case_not_taken_over" });
+    }
+
+    const msg = store.addMessage({
+      officeId,
+      caseId,
+      direction: "outbound",
+      channel: caseRow.channel,
+      body: parsed.data.body,
+      actor: parsed.data.actor,
+    });
+    await audit.append({
+      officeId,
+      caseId,
+      actor: parsed.data.actor,
+      type: "message.outbound.human",
+      payload: { channel: caseRow.channel },
+    });
+    return { ok: true, message: msg };
   });
 
   app.get("/v1/platform/offices", async () => {
@@ -157,8 +207,8 @@ export async function chatRoutes(app: FastifyInstance) {
         {
           id: store.demo.officeId,
           tenantId: store.demo.tenantId,
-          name: "Demo Office",
-          employee: store.demo.employeeName,
+          name: "Northside Help Desk",
+          employee: store.employee.name,
         },
       ],
     };

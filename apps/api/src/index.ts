@@ -1,15 +1,39 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { chatRoutes } from "./routes/chat.js";
+import { officeRoutes } from "./routes/office.js";
+import { webhookRoutes } from "./routes/webhooks.js";
 import { store } from "./store.js";
 
 const port = Number(process.env.API_PORT ?? 3001);
 const host = process.env.API_HOST ?? "0.0.0.0";
 
 async function main() {
-  const app = Fastify({ logger: true });
+  const app = Fastify({
+    logger: true,
+    // Keep raw body available for webhook HMAC (JSON still parsed).
+  });
   await app.register(cors, { origin: true });
+
+  // Capture raw body for signature verify on webhook routes.
+  app.addContentTypeParser(
+    "application/json",
+    { parseAs: "buffer" },
+    (req, body, done) => {
+      try {
+        const raw = body as Buffer;
+        (req as { rawBody?: Buffer }).rawBody = raw;
+        const json = raw.length ? JSON.parse(raw.toString("utf8")) : {};
+        done(null, json);
+      } catch (err) {
+        done(err as Error, undefined);
+      }
+    },
+  );
+
   await app.register(chatRoutes);
+  await app.register(officeRoutes);
+  await app.register(webhookRoutes);
 
   await app.listen({ port, host });
   app.log.info(
@@ -17,7 +41,7 @@ async function main() {
       officeId: store.demo.officeId,
       employee: store.demo.employeeName,
     },
-    "AI Employee API ready (Foundation M0 vertical slice)",
+    "AI Employee API ready (Foundation M0 channels + portal)",
   );
 }
 

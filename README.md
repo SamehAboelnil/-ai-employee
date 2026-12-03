@@ -18,7 +18,7 @@ Locked stack: TypeScript (Node 22) · Fastify `api` · worker · Next.js `portal
 ```
 apps/api          Fastify — REST + GenericAgent.turn
 apps/worker       Outbox / KB sync stub
-apps/portal       Next.js thin chat portal
+apps/portal       Next.js portal (Hire · KB · Chat · Live · Audit)
 packages/foundation-*   contracts, db, agent, knowledge, llm, audit, channels, trust
 infra/compose     Postgres+pgvector, MinIO, Mailpit
 infra/terraform   AWS stub (later)
@@ -60,10 +60,28 @@ pnpm --filter @ai-employee/portal dev
 pnpm --filter @ai-employee/worker dev
 ```
 
-- Portal: http://localhost:3000  
+- Portal: http://localhost:3000 (role switcher: Customer · Office Admin · Ops)  
 - API health: http://localhost:3001/healthz  
 - Mailpit UI: http://localhost:8025  
 - MinIO console: http://localhost:9001  
+
+### SMS / email webhook stubs
+
+```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+
+# Twilio-shaped SMS (unsigned when WEBHOOK_SECRET unset)
+curl -s -X POST "http://localhost:3001/v1/webhooks/twilio" \
+  -H 'content-type: application/json' \
+  -d "{\"MessageSid\":\"SM1\",\"From\":\"+61400000000\",\"Body\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}"
+
+# Postmark-shaped email
+curl -s -X POST "http://localhost:3001/v1/webhooks/postmark" \
+  -H 'content-type: application/json' \
+  -d "{\"MessageID\":\"pm1\",\"From\":\"maya@example.com\",\"TextBody\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}"
+```
+
+When `WEBHOOK_SECRET` is set, send `X-Webhook-Signature: sha256=<hmac>` (and optional timestamp headers).
 
 ### Chat curl (cite-or-refuse slice)
 
@@ -81,7 +99,17 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -d '{"message":"What is the CEO sandwich preference xyzzy?"}'
 ```
 
-`LLM_MODE=mock` by default — Bedrock stays behind `LlmGateway` for staging.
+### LLM / Agent
+
+| Env | Default | Notes |
+| --- | --- | --- |
+| `LLM_MODE` | `mock` | `mock` · `bedrock` · `anthropic` |
+| `LLM_ALLOW_NON_AU_FALLBACK` | `false` | Required for `anthropic` (non-AU); off by lock |
+| `BEDROCK_*` / `AWS_REGION` | `ap-southeast-2` | Claude Sonnet-class + Titan embed IDs (spike-pin) |
+| `AGENT_MAX_TOOL_CALLS` | `6` | ToolBus budget / turn |
+| `AGENT_EMPTY_RETRIEVE_POLICY` | `refuse` | Or `escalate` |
+
+`pnpm --filter @ai-employee/foundation-llm test` and `…/foundation-agent test` cover factory, ToolBus (five tools), cite-or-refuse, HITL pause, budgets.
 
 ## Forbidden-domain check
 
