@@ -14,10 +14,16 @@ Vertical pack for the Property Office employee. Lives under `packs/` — **not**
 - Optional Foundation ToolBus invoker for outbound (`send_channel` / `escalate_human` / `create_internal_task`) when the host provides one
 - Tests for registration, mock PMS, and all three workflows
 
+## Hire metadata
+
+`description` + `defaultJobScope` on `PackRegistration` feed the portal Hire UI via
+`GET /v1/offices/:officeId/packs` (hire-safe view — **no** `systemClients` / secrets).
+Apps load packs through `@ai-employee/packs-boot`, not this package directly.
+
 ## Not yet
 
 - Live PMS OAuth/API (**PropertyMe vs Console Cloud — TBD**, see Project assumptions)
-- Wiring into `apps/api` / portal hire flow
+- Bridging pack tools into GenericAgent turns (hire selects `packId` only)
 - Real HITL UI / Foundation `hitl.takeover` bridge for spend approval
 - Legal notices / hard collection (soft reminders only)
 

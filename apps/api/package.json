@@ -21,6 +21,7 @@
     "@ai-employee/foundation-knowledge": "workspace:*",
     "@ai-employee/foundation-llm": "workspace:*",
     "@ai-employee/foundation-trust": "workspace:*",
+    "@ai-employee/packs-boot": "workspace:*",
     "@fastify/cors": "^10.0.1",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.38.3",

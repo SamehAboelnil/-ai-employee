@@ -5,6 +5,7 @@ import {
   resolveSmsHireStatus,
   resolveWhatsAppHireStatus,
 } from "@ai-employee/foundation-channels";
+import { getPack } from "@ai-employee/foundation-contracts";
 import { requireAuth } from "../auth.js";
 import { costMeter } from "../app-context.js";
 import { store } from "../store.js";
@@ -12,6 +13,8 @@ import { store } from "../store.js";
 const EmployeePutSchema = z.object({
   name: z.string().min(1).max(80).optional(),
   jobScope: z.string().min(1).max(2000).optional(),
+  /** null clears pack selection (Foundation handbook-only). */
+  packId: z.string().min(1).nullable().optional(),
 });
 
 const ConnectSchema = z.object({
@@ -45,6 +48,12 @@ export async function officeRoutes(app: FastifyInstance) {
       const parsed = EmployeePutSchema.safeParse(req.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: "invalid_body" });
+      }
+      if (parsed.data.packId) {
+        const pack = getPack(parsed.data.packId);
+        if (!pack || !pack.enabled) {
+          return reply.code(400).send({ error: "unknown_pack" });
+        }
       }
       const employee = await store.updateEmployee(parsed.data);
       return { ok: true, employee };

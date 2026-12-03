@@ -44,6 +44,9 @@ importers:
       '@ai-employee/foundation-trust':
         specifier: workspace:*
         version: link:../../packages/foundation-trust
+      '@ai-employee/packs-boot':
+        specifier: workspace:*
+        version: link:../../packs/boot
       '@fastify/cors':
         specifier: ^10.0.1
         version: 10.1.0
@@ -317,6 +320,25 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
+
+  packs/boot:
+    dependencies:
+      '@ai-employee/foundation-contracts':
+        specifier: workspace:*
+        version: link:../../packages/foundation-contracts
+      '@ai-employee/pack-property-office':
+        specifier: workspace:*
+        version: link:../property-office
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.7
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
 
   packs/property-office:
     dependencies:

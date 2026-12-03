@@ -11,6 +11,7 @@ import {
 } from "@ai-employee/foundation-channels";
 import { createLlmGateway } from "@ai-employee/foundation-llm";
 import { InMemoryCostMeter } from "@ai-employee/foundation-trust";
+import { registerEnabledPacks } from "@ai-employee/packs-boot";
 import { createChatRetriever } from "./knowledge-runtime.js";
 import { enqueueChannelSend } from "./outbox-runtime.js";
 import {
@@ -116,6 +117,9 @@ export async function initAppContext(): Promise<void> {
   setStore(runtime);
   await runtime.ready();
   persistenceMode = runtime.mode;
+
+  // Vertical packs register here via packs-boot (not direct vertical imports).
+  registerEnabledPacks();
 
   const writers = createAuditWriters({ mode: runtime.mode });
   audit = writers.audit;

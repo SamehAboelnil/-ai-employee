@@ -5,17 +5,24 @@ import {
   connectChannel,
   fetchEmployee,
   fetchKbSources,
+  fetchPacks,
   registerKbSource,
   saveEmployee,
   syncKb,
   type Employee,
   type KbSource,
+  type PackHireView,
 } from "@/lib/api";
 
 type Props = { onSaved: () => void };
 
+const FOUNDATION_SCOPE_PLACEHOLDER =
+  "Answer from handbook · refuse if unknown · escalate on request";
+
 export function HireScreen({ onSaved }: Props) {
   const [employee, setEmployee] = useState<Employee | null>(null);
+  const [packs, setPacks] = useState<PackHireView[]>([]);
+  const [packId, setPackId] = useState<string>("");
   const [name, setName] = useState("Alex");
   const [jobScope, setJobScope] = useState("");
   const [spaceKey, setSpaceKey] = useState("HANDBOOK");
@@ -27,12 +34,20 @@ export function HireScreen({ onSaved }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  const selectedPack = packs.find((p) => p.id === packId) ?? null;
+
   useEffect(() => {
+    void fetchPacks()
+      .then((r) => setPacks(r.packs.filter((p) => p.enabled)))
+      .catch(() => {
+        /* pack list optional on first paint */
+      });
     void fetchEmployee()
       .then((e) => {
         setEmployee(e);
         setName(e.name);
         setJobScope(e.jobScope);
+        setPackId(e.packId ?? "");
       })
       .catch((err) => setError(String(err)));
     void fetchKbSources()
@@ -47,11 +62,27 @@ export function HireScreen({ onSaved }: Props) {
       });
   }, []);
 
+  function onPackChange(nextId: string) {
+    setPackId(nextId);
+    const pack = packs.find((p) => p.id === nextId);
+    if (pack?.defaultJobScope) {
+      setJobScope(pack.defaultJobScope);
+    } else if (!nextId) {
+      setJobScope(
+        "Answer from the office handbook. Refuse if unknown. Escalate on request.",
+      );
+    }
+  }
+
   function saveAndSync() {
     setError(null);
     startTransition(async () => {
       try {
-        await saveEmployee({ name, jobScope });
+        await saveEmployee({
+          name,
+          jobScope,
+          packId: packId || null,
+        });
         await connectChannel("portal");
         await connectChannel("sms");
         await connectChannel("email");
@@ -114,13 +145,16 @@ export function HireScreen({ onSaved }: Props) {
 
   const confluenceStatus = confluenceSource?.status ?? "not connected";
   const driveStatus = driveSource?.status ?? "not connected";
+  const hireSubtitle = selectedPack
+    ? selectedPack.description || selectedPack.name
+    : "Foundation hire — handbook Q&A only";
 
   return (
     <section>
       <h1 className="screen-title">Hire / Connect</h1>
       <p className="screen-lede">
-        Name the employee, set job scope, connect channels and knowledge — then
-        Save & sync.
+        Name the employee, pick a role pack, connect channels and knowledge —
+        then Save & sync.
       </p>
 
       <div className="panel-block" style={{ maxWidth: 560 }}>
@@ -137,8 +171,29 @@ export function HireScreen({ onSaved }: Props) {
           </div>
           <div>
             <div style={{ fontWeight: 650 }}>Northside Help Desk</div>
-            <div className="quiet">Foundation hire — handbook Q&A only</div>
+            <div className="quiet">{hireSubtitle}</div>
           </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="hire-pack">Role pack</label>
+          <select
+            id="hire-pack"
+            value={packId}
+            onChange={(e) => onPackChange(e.target.value)}
+          >
+            <option value="">Foundation (handbook Q&A)</option>
+            {packs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          {selectedPack?.description ? (
+            <p className="quiet" style={{ marginTop: "0.35rem", fontSize: "0.85rem" }}>
+              {selectedPack.description}
+            </p>
+          ) : null}
         </div>
 
         <div className="field">
@@ -155,7 +210,9 @@ export function HireScreen({ onSaved }: Props) {
             id="hire-scope"
             value={jobScope}
             onChange={(e) => setJobScope(e.target.value)}
-            placeholder="Answer from handbook · refuse if unknown · escalate on request"
+            placeholder={
+              selectedPack?.defaultJobScope || FOUNDATION_SCOPE_PLACEHOLDER
+            }
           />
         </div>
 

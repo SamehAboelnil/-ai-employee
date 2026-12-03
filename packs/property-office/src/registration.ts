@@ -18,6 +18,10 @@ export function createPropertyOfficePackRegistration(
     id: PROPERTY_OFFICE_PACK_ID,
     name: "Property Office",
     enabled: options.enabled ?? true,
+    description:
+      "Enquiry intake, maintenance notes, and soft arrears reminders for a property management office (mock SOR).",
+    defaultJobScope:
+      "Handle inbound enquiries, maintenance notes, and soft arrears reminders from the office knowledge base. Log enquiries, refuse when unknown, stop on hardship/dispute, escalate spend over the office cap.",
     tools: PROPERTY_OFFICE_TOOL_SPECS,
     systemClients: {
       pms: {
