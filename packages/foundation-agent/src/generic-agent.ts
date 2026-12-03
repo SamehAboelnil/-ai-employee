@@ -66,7 +66,7 @@ export class GenericAgent {
     this.budgets = { ...DEFAULT_BUDGETS, ...deps.budgets };
     this.emptyRetrievePolicy = deps.emptyRetrievePolicy ?? "refuse";
     this.toolBus = new ToolBus();
-    // PackRegistration loads zero packs in M0
+    // PackRegistration registry — empty unless an app/pack called registerPack.
     void loadPacks();
 
     this.toolBus.register("search_kb", async (input) => {

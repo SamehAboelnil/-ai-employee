@@ -10,7 +10,7 @@ Locked stack: TypeScript (Node 22) · Fastify `api` · worker · Next.js `portal
 2. No Property/PMS/arrears under `packages/foundation-*`.  
 3. ToolBus stays five tools.  
 4. Portal stays thin.  
-5. Zero domain packs enabled.  
+5. Domain packs live under `packs/` (Property Office scaffold exists); Foundation stays pack-free until an app calls `registerPack`.  
 6. WhatsApp may slip; SMS+email+portal still exit. Twilio sandbox optional: [docs/whatsapp-bsp-spike.md](docs/whatsapp-bsp-spike.md) + [docs/local-dev.md](docs/local-dev.md) §E (stub when `TWILIO_*` unset).
 
 ## Quick start (local — proven path)
@@ -43,6 +43,7 @@ apps/api          Fastify — REST + GenericAgent.turn + webhooks
 apps/worker       Outbox poll → ChannelAdapters (+ /healthz)
 apps/portal       Next.js (Hire · KB · Chat · Live · Audit)
 packages/foundation-*   contracts, db, agent, knowledge, llm, audit, channels, trust
+packs/property-office   M1-V Property Office pack (stub PMS; not in foundation)
 infra/compose     Postgres+pgvector, S3 mock, Mailpit
 infra/terraform   AU staging (ECS/RDS/S3/Secrets) — see infra/terraform/README.md
 evals/grounding   Golden Q&A + `pnpm eval` harness
