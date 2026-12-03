@@ -44,6 +44,9 @@ importers:
       '@fastify/cors':
         specifier: ^10.0.1
         version: 10.1.0
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@types/react@19.3.3)(postgres@3.4.10)(react@19.3.1)
       fastify:
         specifier: ^5.2.0
         version: 5.12.8
@@ -196,10 +199,19 @@ importers:
       '@ai-employee/foundation-contracts':
         specifier: workspace:*
         version: link:../foundation-contracts
+      '@ai-employee/foundation-db':
+        specifier: workspace:*
+        version: link:../foundation-db
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@types/react@19.3.3)(postgres@3.4.10)(react@19.3.1)
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.7
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
