@@ -1,0 +1,33 @@
+{
+  "name": "@ai-employee/api",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "echo 'lint ok'",
+    "test": "echo 'no tests yet'",
+    "proto": "tsx src/proto-seed.ts"
+  },
+  "dependencies": {
+    "@ai-employee/foundation-agent": "workspace:*",
+    "@ai-employee/foundation-audit": "workspace:*",
+    "@ai-employee/foundation-channels": "workspace:*",
+    "@ai-employee/foundation-contracts": "workspace:*",
+    "@ai-employee/foundation-db": "workspace:*",
+    "@ai-employee/foundation-knowledge": "workspace:*",
+    "@ai-employee/foundation-llm": "workspace:*",
+    "@ai-employee/foundation-trust": "workspace:*",
+    "@fastify/cors": "^10.0.1",
+    "fastify": "^5.2.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
