@@ -68,7 +68,11 @@ async function runChecks() {
   if (!health.ok) {
     fail("healthz not ok", health);
   } else {
-    const expectPg = Boolean(process.env.DATABASE_URL?.trim()) &&
+    // Child smoke process forces memory; only assert postgres when hitting an
+    // already-running API that opted into Postgres (SMOKE_EXTERNAL_API=1).
+    const expectPg =
+      external &&
+      Boolean(process.env.DATABASE_URL?.trim()) &&
       process.env.RUNTIME_STORE !== "memory" &&
       process.env.AUDIT_STORE !== "memory";
     if (expectPg && health.persistence !== "postgres") {
@@ -415,9 +419,14 @@ async function main() {
           LLM_MODE: process.env.LLM_MODE ?? "mock",
           KB_MODE: process.env.KB_MODE ?? "fixture",
           KB_STORE: process.env.KB_STORE ?? "memory",
+          // Force in-memory Case/audit + outbox so smoke works without Compose Postgres.
+          RUNTIME_STORE: process.env.RUNTIME_STORE ?? "memory",
+          OUTBOX_MODE: process.env.OUTBOX_MODE ?? "memory",
           AUTH_MODE: process.env.AUTH_MODE ?? "dev",
           DEV_AUTH: process.env.DEV_AUTH ?? "1",
           API_PORT: String(PORT),
+          // Avoid accidental DATABASE_URL from local .env flipping the API to Postgres.
+          DATABASE_URL: "",
         },
         stdio: ["ignore", "pipe", "pipe"],
       },

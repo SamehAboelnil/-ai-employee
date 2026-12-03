@@ -461,3 +461,19 @@ Restart API, then Hire/KB Sync with your real Drive `folderId` (optional `fileId
 | `make smoke` | Happy-path smoke without AWS |
 | `make eval` | Golden grounding set (fixture KB + mock LLM) |
 | `make test` / `typecheck` / `check-forbidden` | CI-equivalent checks |
+
+## Outbox + worker
+
+Outbound channel sends go through the Postgres **outbox** (or in-memory outbox in CI).
+
+| `OUTBOX_MODE` | Who delivers |
+| --- | --- |
+| `memory` (default) | API inline-flushes after enqueue — smoke/CI need no worker |
+| `postgres` | `apps/worker` polls, claims (`FOR UPDATE SKIP LOCKED`), sends via ChannelAdapters, retries with backoff |
+
+```bash
+OUTBOX_MODE=postgres pnpm --filter @ai-employee/api dev
+OUTBOX_MODE=postgres pnpm --filter @ai-employee/worker dev
+```
+
+Worker health: `http://localhost:3002/healthz`. Idempotency key: `channel.send:<messageId>`.

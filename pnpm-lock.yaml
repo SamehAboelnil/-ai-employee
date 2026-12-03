@@ -97,6 +97,12 @@ importers:
 
   apps/worker:
     dependencies:
+      '@ai-employee/foundation-channels':
+        specifier: workspace:*
+        version: link:../../packages/foundation-channels
+      '@ai-employee/foundation-contracts':
+        specifier: workspace:*
+        version: link:../../packages/foundation-contracts
       '@ai-employee/foundation-db':
         specifier: workspace:*
         version: link:../../packages/foundation-db
@@ -226,6 +232,9 @@ importers:
 
   packages/foundation-db:
     dependencies:
+      '@ai-employee/foundation-contracts':
+        specifier: workspace:*
+        version: link:../foundation-contracts
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10

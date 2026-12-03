@@ -258,6 +258,8 @@ export const outbox = pgTable(
   },
   (t) => [
     uniqueIndex("outbox_idempotency_idx").on(t.officeId, t.idempotencyKey),
+    // Poll index also in 0004_runtime_indexes.sql (partial WHERE pending).
+    index("outbox_pending_poll_idx").on(t.status, t.nextAt),
   ],
 );
 

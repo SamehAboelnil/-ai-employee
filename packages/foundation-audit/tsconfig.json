@@ -6,5 +6,8 @@
     "composite": true
   },
   "include": ["src/**/*"],
-  "references": [{ "path": "../foundation-contracts" }]
+  "references": [
+    { "path": "../foundation-contracts" },
+    { "path": "../foundation-db" }
+  ]
 }

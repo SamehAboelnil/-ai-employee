@@ -10,9 +10,11 @@ import {
   activity,
   agent,
   audit,
+  channels,
   costMeter,
   persistenceMode,
 } from "../app-context.js";
+import { enqueueChannelSend } from "../outbox-runtime.js";
 import { store } from "../store.js";
 
 const HumanMessageSchema = z.object({
@@ -369,21 +371,40 @@ export async function chatRoutes(app: FastifyInstance) {
         parsed.data.actor ?? "office-admin",
       );
 
+      const channel = caseRow.channel as
+        | "portal"
+        | "sms"
+        | "email"
+        | "whatsapp";
       const msg = await store.addMessage({
         officeId,
         caseId,
         direction: "outbound",
-        channel: caseRow.channel,
+        channel,
         body: parsed.data.body,
         actor,
       });
       costMeter.recordMessages(officeId, 1);
+      if (channel === "sms") costMeter.recordSmsSegments(officeId, 1);
+      await enqueueChannelSend({
+        officeId,
+        channels,
+        idempotencyKey: `channel.send:${msg.id}`,
+        payload: {
+          channel,
+          to: caseRow.customerRef,
+          message: { body: parsed.data.body },
+          caseId,
+          messageId: msg.id,
+          actor,
+        },
+      });
       await audit.append({
         officeId,
         caseId,
         actor,
         type: "message.outbound.human",
-        payload: { channel: caseRow.channel },
+        payload: { channel },
       });
       return { ok: true, message: msg };
     },

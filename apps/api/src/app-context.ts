@@ -12,6 +12,7 @@ import {
 import { createLlmGateway } from "@ai-employee/foundation-llm";
 import { InMemoryCostMeter } from "@ai-employee/foundation-trust";
 import { createChatRetriever } from "./knowledge-runtime.js";
+import { enqueueChannelSend } from "./outbox-runtime.js";
 import {
   createRuntimeStore,
   setStore,
@@ -67,7 +68,7 @@ function buildAgent(): GenericAgent {
         | "sms"
         | "email"
         | "whatsapp";
-      await store.addMessage({
+      const msg = await store.addMessage({
         officeId,
         caseId,
         direction: "outbound",
@@ -77,9 +78,19 @@ function buildAgent(): GenericAgent {
       });
       costMeter.recordMessages(officeId, 1);
       if (channel === "sms") costMeter.recordSmsSegments(officeId, 1);
-      const adapter = channels[channel] ?? portalChannel;
-      await adapter.send(officeId, caseRow?.customerRef ?? "portal-customer", {
-        body,
+      // Enqueue durable outbound — worker (or memory inline flush) delivers via adapters.
+      await enqueueChannelSend({
+        officeId,
+        channels,
+        idempotencyKey: `channel.send:${msg.id}`,
+        payload: {
+          channel,
+          to: caseRow?.customerRef ?? "portal-customer",
+          message: { body },
+          caseId,
+          messageId: msg.id,
+          actor,
+        },
       });
     },
     markDisclosure: async (officeId, caseId) => {
