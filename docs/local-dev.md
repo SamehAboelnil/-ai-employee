@@ -306,6 +306,7 @@ Full details: **[docs/evals.md](./evals.md)**.
 | Chat KB | Fixture handbook (`KB_MODE=fixture`) |
 | KB store | In-memory (`KB_STORE=memory`); set `postgres` after migrate for pgvector |
 | Confluence | `CONFLUENCE_MODE=mock` fixture space; live needs BASE_URL + EMAIL + API_TOKEN |
+| Google Drive | `GOOGLE_DRIVE_MODE=mock` fixture folder; live prefers service account (or OAuth) |
 | SMS | Twilio webhook + stub send; sandbox when `TWILIO_*` + `SMS_MODE` (see §F) |
 | Email | Postmark/SES-shaped webhook; stub or SMTP→Mailpit (see §G) |
 | WhatsApp | Stub unless `TWILIO_*` + `WHATSAPP_MODE=sandbox` (see §E) |
@@ -378,6 +379,75 @@ KB_MODE=vector   # optional: chat answers from ingested pages
 ```
 
 Restart API, then Hire/KB Sync with your real `spaceKey` (optional `pageIds` allowlist in config). Credentials never appear in audit/health payloads — only `spaceKey` / titles.
+
+## Google Drive KB connector (second source)
+
+`KnowledgeSource` type **`google_drive`** syncs a Drive folder (Docs + text/markdown/html/json) through Drive v3, then reuses the same chunk → embed → retrieve path as Confluence/upload/URL.
+
+| Env | Default | Purpose |
+| --- | --- | --- |
+| `GOOGLE_DRIVE_MODE` | `mock` | `mock` = fixture folder (CI/offline); `live` = real Drive API |
+| `GOOGLE_DRIVE_AUTH` | `service_account` | `service_account` (preferred for server sync) or `oauth` |
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | — | Service account client email |
+| `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | — | PEM private key (literal `\n` ok in `.env`) |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | — | Alternate: full service-account JSON blob |
+| `GOOGLE_OAUTH_CLIENT_ID` / `SECRET` / `REFRESH_TOKEN` | — | OAuth refresh-token path when not using SA |
+| Office secrets | — | Staging injects the same names from `ai-employee/office/<officeId>/google_drive` |
+
+**Service account (preferred):** create a Google Cloud service account with Drive read scope, download the JSON key, share the target Drive folder with the SA email (Viewer). Set `GOOGLE_DRIVE_MODE=live` + SA env vars.
+
+**OAuth (documented alternative):** create an OAuth client, obtain a refresh token with `drive.readonly`, set `GOOGLE_DRIVE_AUTH=oauth` plus the three `GOOGLE_OAUTH_*` vars.
+
+### Mock / CI (no live Google)
+
+Leave `GOOGLE_DRIVE_MODE=mock` (or unset). Portal **Hire / Connect** or **KB Sync** → Connect Google Drive with folder id `mock-folder-handbook` registers a source and syncs fixture docs (hours / support / privacy).
+
+```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+
+# Register + sync (mock client — no network)
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
+  -d '{"type":"google_drive","config":{"folderId":"mock-folder-handbook","title":"Demo Drive"}}' | jq .
+
+SRC=<id from above>
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources/$SRC/sync" \
+  -H 'x-ai-employee-role: office_admin' | jq .
+
+# Preview vector retrieve (ingested chunks; chat still uses fixture unless KB_MODE=vector)
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/search" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
+  -d '{"query":"office hours Sydney"}' | jq .
+```
+
+Package tests cover mock sync + a live-client OAuth/fetch stub:
+
+```bash
+pnpm --filter @ai-employee/foundation-knowledge test
+```
+
+### Live Google Drive
+
+```bash
+# .env — prefer service account
+GOOGLE_DRIVE_MODE=live
+GOOGLE_DRIVE_AUTH=service_account
+GOOGLE_SERVICE_ACCOUNT_EMAIL=bot@YOUR_PROJECT.iam.gserviceaccount.com
+GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+# Or: GOOGLE_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
+
+# Alternate OAuth
+# GOOGLE_DRIVE_AUTH=oauth
+# GOOGLE_OAUTH_CLIENT_ID=...
+# GOOGLE_OAUTH_CLIENT_SECRET=...
+# GOOGLE_OAUTH_REFRESH_TOKEN=...
+
+KB_MODE=vector   # optional: chat answers from ingested files
+```
+
+Restart API, then Hire/KB Sync with your real Drive `folderId` (optional `fileIds` / `mimeTypes` in config). Credentials never appear in audit/health payloads — only `folderId` / titles. Share the folder with the service-account email before syncing.
 
 ## Makefile targets
 

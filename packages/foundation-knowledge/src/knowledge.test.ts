@@ -6,6 +6,12 @@ import {
   LiveConfluenceClient,
   MockConfluenceClient,
 } from "./drivers/confluence-client.js";
+import {
+  LiveGoogleDriveClient,
+  MockGoogleDriveClient,
+  resolveGoogleDriveCredentials,
+  resolveGoogleDriveMode,
+} from "./drivers/google-drive-client.js";
 import { cosineSimilarity, LocalStubEmbedder } from "./embedder.js";
 import { KnowledgeSourceRegistry } from "./registry.js";
 import { MemoryKnowledgeStore } from "./store.js";
@@ -197,6 +203,123 @@ For support, email support@example.com or use the portal chat.`,
     assert.match(pages[0]?.bodyStorage ?? "", /Australia\/Sydney/);
     assert.ok(calls[0]?.includes("/wiki/rest/api/content"));
     assert.ok(calls[0]?.includes("spaceKey=OPS"));
+  });
+
+  it("syncs Google Drive mock folder into chunk/embed/retrieve path", async () => {
+    const store = new MemoryKnowledgeStore();
+    const embedder = new LocalStubEmbedder();
+    const registry = new KnowledgeSourceRegistry({
+      store,
+      embedder,
+      googleDriveClient: new MockGoogleDriveClient(),
+    });
+    const officeId = "11111111-1111-4111-8111-111111111111";
+
+    assert.ok(registry.listDriverTypes().includes("google_drive"));
+    assert.ok(registry.listDriverTypes().includes("confluence"));
+
+    const source = await registry.registerSource({
+      officeId,
+      type: "google_drive",
+      config: {
+        folderId: "mock-folder-handbook",
+        title: "Demo Drive",
+      },
+    });
+    const report = await registry.sync(source.id);
+    assert.equal(report.status, "healthy");
+    assert.ok(report.documents >= 2);
+    assert.ok(report.chunks >= 2);
+    assert.ok(report.syncedAt);
+
+    const health = await registry.getHealth(officeId, source.id);
+    assert.equal(health?.status, "healthy");
+    assert.equal(health?.config.folderId, "mock-folder-handbook");
+    assert.equal(health?.config.privateKey, undefined);
+    assert.equal(health?.config.refreshToken, undefined);
+
+    const retriever = new VectorRetriever({ store, embedder, minScore: 0.05 });
+    const hits = await retriever.search(officeId, "office hours Sydney", {
+      k: 3,
+    });
+    assert.ok(hits.length > 0, "expected vector hits after google_drive sync");
+    assert.ok(hits[0]?.syncedAt);
+    assert.ok(
+      hits[0]?.url?.includes("google") || hits[0]?.url?.includes("drive"),
+    );
+  });
+
+  it("live Google Drive client uses OAuth refresh + Drive files API (injected fetch)", async () => {
+    const calls: string[] = [];
+    const client = new LiveGoogleDriveClient(
+      {
+        authMode: "oauth",
+        clientId: "client-id",
+        clientSecret: "client-secret",
+        refreshToken: "refresh-xyz",
+      },
+      async (input, init) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes("oauth2.googleapis.com/token")) {
+          const body = String(init?.body ?? "");
+          assert.match(body, /refresh_token/);
+          return new Response(
+            JSON.stringify({ access_token: "ya29.test", expires_in: 3600 }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url.includes("/drive/v3/files?") && !url.includes("alt=media")) {
+          const auth = (init?.headers as Record<string, string>)?.Authorization;
+          assert.match(auth ?? "", /^Bearer ya29\.test/);
+          return new Response(
+            JSON.stringify({
+              files: [
+                {
+                  id: "file-1",
+                  name: "Hours",
+                  mimeType: "text/plain",
+                  modifiedTime: "2026-03-01T00:00:00.000Z",
+                  webViewLink: "https://drive.google.com/file/d/file-1/view",
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url.includes("alt=media")) {
+          return new Response(
+            "Open 9-5 Australia/Sydney.",
+            { status: 200, headers: { "content-type": "text/plain" } },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      },
+    );
+
+    const files = await client.listFiles({ folderId: "folder-abc" });
+    assert.equal(files.length, 1);
+    assert.equal(files[0]?.id, "file-1");
+    assert.match(files[0]?.content ?? "", /Australia\/Sydney/);
+    assert.ok(calls.some((c) => c.includes("oauth2.googleapis.com/token")));
+    assert.ok(calls.some((c) => c.includes("/drive/v3/files?")));
+  });
+
+  it("resolves Drive credentials preferring service account", () => {
+    assert.equal(resolveGoogleDriveMode({}), "mock");
+    assert.equal(resolveGoogleDriveMode({ GOOGLE_DRIVE_MODE: "live" }), "live");
+    const sa = resolveGoogleDriveCredentials({
+      GOOGLE_DRIVE_AUTH: "service_account",
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: "bot@example.iam.gserviceaccount.com",
+      GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY:
+        "-----BEGIN PRIVATE KEY-----\\nABC\\n-----END PRIVATE KEY-----\\n",
+    });
+    assert.ok(sa);
+    assert.equal(sa?.authMode, "service_account");
+    if (sa?.authMode === "service_account") {
+      assert.match(sa.privateKey, /BEGIN PRIVATE KEY/);
+      assert.ok(sa.privateKey.includes("\n"));
+    }
   });
 });
 

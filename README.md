@@ -94,6 +94,7 @@ curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 | `KB_STORE` | `memory` | Registry (`memory` \| `postgres`) |
 | `EMBED_MODE` | `stub` | Local deterministic embeddings |
 | `CONFLUENCE_MODE` | `mock` | Primary KB connector (`mock` \| `live`) |
+| `GOOGLE_DRIVE_MODE` | `mock` | Second KB connector (`mock` \| `live`; prefer service account) |
 | `AGENT_EMPTY_RETRIEVE_POLICY` | `refuse` | Or `escalate` |
 
 ## Forbidden-domain check

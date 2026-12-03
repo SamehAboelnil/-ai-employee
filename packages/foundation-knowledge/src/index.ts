@@ -27,3 +27,21 @@ export type {
   ConfluenceCredentials,
   ConfluenceClientMode,
 } from "./drivers/confluence-client.js";
+export { GoogleDriveSourceDriver } from "./drivers/google-drive.js";
+export type { GoogleDriveConfig } from "./drivers/google-drive.js";
+export {
+  MockGoogleDriveClient,
+  LiveGoogleDriveClient,
+  createGoogleDriveClient,
+  resolveGoogleDriveCredentials,
+  resolveGoogleDriveMode,
+  resolveGoogleDriveAuthMode,
+  normalizePrivateKey,
+} from "./drivers/google-drive-client.js";
+export type {
+  GoogleDriveClient,
+  GoogleDriveFile,
+  GoogleDriveCredentials,
+  GoogleDriveClientMode,
+  GoogleDriveAuthMode,
+} from "./drivers/google-drive-client.js";
