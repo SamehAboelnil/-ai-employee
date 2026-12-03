@@ -23,6 +23,23 @@ describe("loadLlmConfig", () => {
 });
 
 describe("createLlmGateway", () => {
+  it("redacts secrets on mock LLM input before drafting", async () => {
+    const gw = new MockLlmGateway();
+    const res = await gw.complete({
+      messages: [
+        { role: "system", content: "Echo the user message." },
+        {
+          role: "user",
+          content:
+            'api_key: supersecret123 and Bearer sk-abcdefghijklmnopqrst — what now?',
+        },
+      ],
+    });
+    expect(res.content).not.toMatch(/supersecret/);
+    expect(res.content).not.toMatch(/sk-abcdefghijklmnop/);
+    expect(res.content).toContain("[REDACTED_SECRET]");
+  });
+
   it("returns mock by default", async () => {
     const meter = new InMemoryTokenMeter();
     const gw = createLlmGateway({

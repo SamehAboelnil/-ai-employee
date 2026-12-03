@@ -10,6 +10,11 @@ import { getPack } from "@ai-employee/foundation-contracts";
 import type { ActivityWriter, AuditWriter } from "@ai-employee/foundation-audit";
 import type { Retriever } from "@ai-employee/foundation-knowledge";
 import type { LlmGateway, LlmToolSpec } from "@ai-employee/foundation-llm";
+import {
+  prepareInboundForLlm,
+  withInboundSystemGuard,
+  type PrepareInboundResult,
+} from "@ai-employee/foundation-trust";
 import { BudgetTracker, DEFAULT_BUDGETS } from "./budgets.js";
 import { ToolBus, type ToolHandler } from "./toolbus.js";
 
@@ -299,13 +304,28 @@ export class GenericAgent {
       await this.deps.markDisclosure?.(input.officeId, input.caseId);
     }
 
-    const query = (caseRow.lastInbound ?? "").trim();
+    const inbound = prepareInboundForLlm(caseRow.lastInbound ?? "");
+    const query = inbound.text;
     if (!query) {
       return {
         turnId,
         outcome: "error",
         reason: "missing_inbound",
       };
+    }
+
+    if (inbound.signals.length > 0 || inbound.capped) {
+      await this.deps.audit.append({
+        officeId: input.officeId,
+        caseId: input.caseId,
+        actor: "employee",
+        type: "inbound.prepared",
+        payload: {
+          signals: inbound.signals,
+          capped: inbound.capped,
+          chars: query.length,
+        },
+      });
     }
 
     // Mid-turn pack tool routing (host-supplied; mock/CI path).
@@ -315,6 +335,7 @@ export class GenericAgent {
       tracker,
       caseRow,
       query,
+      inbound,
       bound,
     });
     const packToolsInvoked = packInvocation ? [packInvocation.tool] : undefined;
@@ -391,6 +412,7 @@ export class GenericAgent {
           turnId,
           tracker,
           query,
+          inbound,
           needsDisclosure,
           packInvocation,
         });
@@ -410,6 +432,7 @@ export class GenericAgent {
         turnId,
         tracker,
         query,
+        inbound,
         reason: "empty_retrieve",
         needsDisclosure,
       });
@@ -459,13 +482,14 @@ export class GenericAgent {
       messages: [
         {
           role: "system",
-          content:
+          content: withInboundSystemGuard(
             "Grounded answer only. Use the excerpts. If the excerpts do not support an answer, refuse.\n\n" +
-            contextBlock +
-            `\nCite: ${top.title}` +
-            packContext,
+              contextBlock +
+              `\nCite: ${top.title}` +
+              packContext,
+          ),
         },
-        { role: "user", content: query },
+        { role: "user", content: inbound.llmUserContent },
       ],
       maxTokens: Math.min(1024, this.budgets.maxTokens - tracker.tokensUsed),
     });
@@ -545,6 +569,7 @@ export class GenericAgent {
     tracker: BudgetTracker;
     caseRow: CaseState;
     query: string;
+    inbound: PrepareInboundResult;
     bound: PackToolBindResult;
   }): Promise<PackToolInvocation | null> {
     const { bound, tracker } = args;
@@ -566,9 +591,10 @@ export class GenericAgent {
     tracker: BudgetTracker;
     caseRow: CaseState;
     query: string;
+    inbound: PrepareInboundResult;
     bound: PackToolBindResult;
   }): Promise<PackToolInvocation | null> {
-    const { input, turnId, tracker, caseRow, query, bound } = args;
+    const { input, turnId, tracker, caseRow, query, inbound, bound } = args;
     if (!bound.packId || !tracker.canInvokeLlm()) return null;
 
     const tools = packToolsForLlm(bound.packId, bound.pack);
@@ -580,16 +606,17 @@ export class GenericAgent {
         messages: [
           {
             role: "system",
-            content:
+            content: withInboundSystemGuard(
               "You may call at most one office workflow tool when the customer message clearly needs it. " +
-              "Do not call tools for handbook/FAQ/policy questions — leave those for knowledge retrieval. " +
-              "When calling a tool, include officeId, caseId, channel, and customerRef from context in the input when relevant.\n" +
-              `officeId=${input.officeId}\n` +
-              `caseId=${input.caseId}\n` +
-              `channel=${caseRow.channel}\n` +
-              `customerRef=${caseRow.customerRef}`,
+                "Do not call tools for handbook/FAQ/policy questions — leave those for knowledge retrieval. " +
+                "When calling a tool, include officeId, caseId, channel, and customerRef from context in the input when relevant.\n" +
+                `officeId=${input.officeId}\n` +
+                `caseId=${input.caseId}\n` +
+                `channel=${caseRow.channel}\n` +
+                `customerRef=${caseRow.customerRef}`,
+            ),
           },
-          { role: "user", content: query },
+          { role: "user", content: inbound.llmUserContent },
         ],
         tools,
         toolChoice: "auto",
@@ -722,11 +749,18 @@ export class GenericAgent {
     turnId: string;
     tracker: BudgetTracker;
     query: string;
+    inbound: PrepareInboundResult;
     needsDisclosure: boolean;
     packInvocation: PackToolInvocation;
   }): Promise<TurnResult> {
-    const { input, turnId, tracker, query, needsDisclosure, packInvocation } =
-      args;
+    const {
+      input,
+      turnId,
+      tracker,
+      inbound,
+      needsDisclosure,
+      packInvocation,
+    } = args;
     const packToolsInvoked = [packInvocation.tool];
 
     if (!tracker.canInvokeLlm() || !tracker.canInvokeTool()) {
@@ -751,11 +785,12 @@ export class GenericAgent {
       messages: [
         {
           role: "system",
-          content:
+          content: withInboundSystemGuard(
             `Pack tool ${packInvocation.tool} handled this turn. Draft a short customer acknowledgement.\n` +
-            `PACK_RESULT: ${summarizePackResult(packInvocation.result)}`,
+              `PACK_RESULT: ${summarizePackResult(packInvocation.result)}`,
+          ),
         },
-        { role: "user", content: query },
+        { role: "user", content: inbound.llmUserContent },
       ],
       maxTokens: Math.min(512, this.budgets.maxTokens - tracker.tokensUsed),
     });
@@ -814,10 +849,11 @@ export class GenericAgent {
     turnId: string;
     tracker: BudgetTracker;
     query: string;
+    inbound: PrepareInboundResult;
     reason: string;
     needsDisclosure: boolean;
   }): Promise<TurnResult> {
-    const { input, turnId, tracker, query, reason, needsDisclosure } = args;
+    const { input, turnId, tracker, inbound, reason, needsDisclosure } = args;
 
     await this.deps.activity.emit({
       officeId: input.officeId,
@@ -841,8 +877,11 @@ export class GenericAgent {
 
     const refused = await this.deps.llm.complete({
       messages: [
-        { role: "system", content: "REFUSE — no knowledge hits" },
-        { role: "user", content: query },
+        {
+          role: "system",
+          content: withInboundSystemGuard("REFUSE — no knowledge hits"),
+        },
+        { role: "user", content: inbound.llmUserContent },
       ],
     });
     tracker.recordLlm(

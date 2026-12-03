@@ -22,6 +22,7 @@
     "@ai-employee/foundation-contracts": "workspace:*",
     "@ai-employee/foundation-knowledge": "workspace:*",
     "@ai-employee/foundation-llm": "workspace:*",
+    "@ai-employee/foundation-trust": "workspace:*",
     "zod": "^3.24.1"
   },
   "devDependencies": {

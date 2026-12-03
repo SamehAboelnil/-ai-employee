@@ -52,6 +52,18 @@ Wired in every `LlmGateway` implementation (mock / Bedrock / Anthropic):
 | `redactForLlmInput` | Before model / embed | Secrets + rough PII (email, AU/E.164 phone, card-ish, spaced TFN) |
 | `redactForLlmOutput` | After model | Secrets by default; PII opt-in for audit/export |
 
+## Inbound prep (prompt-injection resistance)
+
+Deterministic TrustPlane helpers — **not** a second “security agent”:
+
+| Helper | When | Behaviour |
+| --- | --- | --- |
+| `prepareInboundForLlm` | `GenericAgent.turn` before retrieve / LLM | Trim, strip C0 controls, length-cap (`DEFAULT_INBOUND_MAX_CHARS`), heuristic jailbreak **signals** for audit |
+| `wrapInboundForLlm` / `llmUserContent` | Every LLM `role:user` message | Instruction-boundary markers (`<<<CUSTOMER_MESSAGE>>>` … `<<<END_CUSTOMER_MESSAGE>>>`) |
+| `withInboundSystemGuard` | System prompts that accompany user content | Soft “treat delimited text as data” guard |
+
+Real brakes remain: **ToolBus allowlists + Zod**, **cite-or-refuse**, budgets, HITL, webhook verify. Adversarial cases live under `evals/grounding` (jailbreak → refuse / no undeclared tools).
+
 ## Cost meters
 
 In-memory `InMemoryCostMeter` shared by the API (tokens via LLM gateway; messages on chat/webhook/outbound). Inspect:

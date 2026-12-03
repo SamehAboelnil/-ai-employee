@@ -6,6 +6,7 @@ export const AuditEventTypeSchema = z.enum([
   "message.inbound",
   "message.outbound",
   "message.outbound.human",
+  "inbound.prepared",
   "retrieve.executed",
   "answer.grounded",
   "answer.refused",
