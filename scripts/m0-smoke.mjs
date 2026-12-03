@@ -266,34 +266,7 @@ async function runChecks() {
         );
       }
     }
-
-    // Clear pack selection (Foundation handbook-only)
-    const cleared = await json(
-      await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
-        method: "PUT",
-        headers: {
-          "content-type": "application/json",
-          ...roleHeaders("office_admin"),
-        },
-        body: JSON.stringify({ packId: null }),
-      }),
-    );
-    if (cleared.employee?.packId != null) {
-      fail("expected packId null after clear", cleared);
-    } else {
-      console.log("OK hire cleared pack (foundation)");
-    }
-
-    const toolsCleared = await json(
-      await fetch(`${BASE}/v1/offices/${OFFICE}/agent/tools`, {
-        headers: roleHeaders("office_admin"),
-      }),
-    );
-    if (toolsCleared.packId != null || (toolsCleared.pack?.length ?? 0) !== 0) {
-      fail("expected no pack tools after clear", toolsCleared);
-    } else {
-      console.log("OK pack tools unbound after clear");
-    }
+    // Keep pack hired through chat so HITL/channel inject can be verified with a caseId.
   }
 
   // 1) Grounded FAQ with citations
@@ -326,6 +299,131 @@ async function runChecks() {
   if (!caseId) {
     fail("missing caseId from grounded chat");
     return;
+  }
+
+  // 1b) Hired pack host inject: spend HITL → Foundation takeover; arrears → send_channel
+  if (hirePackId) {
+    const spendPending = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/agent/tools/invoke`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({
+          tool: "maintenance_note_create",
+          caseId,
+          input: {
+            enquiryId: "enq_mock_1",
+            body: "Smoke over-cap maintenance — needs human spend approval",
+            estimatedSpendAud: 900,
+            spendCapAud: 500,
+            autoApprove: false,
+            officeId: OFFICE,
+            caseId,
+            dedupeKey: "smoke-spend-hitl",
+          },
+        }),
+      }),
+    );
+    if (
+      !spendPending.ok ||
+      spendPending.result?.status !== "pending_approval" ||
+      spendPending.result?.approval?.mode !== "foundation" ||
+      spendPending.result?.approval?.foundationHitl !== true
+    ) {
+      fail("expected foundation spend HITL pending", spendPending);
+    } else {
+      console.log("OK pack spend HITL → foundation takeover");
+    }
+
+    const spendAudit = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`, {
+        headers: roleHeaders("office_admin"),
+      }),
+    );
+    const spendTypes = (spendAudit.events ?? []).map((e) => e.type);
+    if (!spendTypes.includes("hitl.takeover")) {
+      fail("pack spend missing hitl.takeover in audit", spendTypes);
+    } else {
+      console.log("OK pack spend hitl.takeover in audit");
+    }
+
+    const spendRelease = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/release`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({ actor: "office-admin" }),
+      }),
+    );
+    if (!spendRelease.ok) {
+      fail("release after pack spend HITL failed", spendRelease);
+    } else {
+      console.log("OK release after pack spend HITL");
+    }
+
+    const arrears = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/agent/tools/invoke`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({
+          tool: "arrears_soft_collect",
+          caseId,
+          input: {
+            tenancyRef: "tenancy:mock-1",
+            officeId: OFFICE,
+            caseId,
+            reminderBody: "Smoke soft reminder via injected send_channel",
+            estimatedSpendAud: 1,
+            channel: "portal",
+            dedupeKey: "smoke-arrears-channel",
+          },
+        }),
+      }),
+    );
+    if (
+      !arrears.ok ||
+      arrears.result?.status !== "reminder_enqueued" ||
+      arrears.result?.outbound?.via !== "send_channel"
+    ) {
+      fail("expected arrears reminder via send_channel", arrears);
+    } else {
+      console.log("OK pack arrears → send_channel");
+    }
+
+    // Clear pack selection (Foundation handbook-only)
+    const cleared = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({ packId: null }),
+      }),
+    );
+    if (cleared.employee?.packId != null) {
+      fail("expected packId null after clear", cleared);
+    } else {
+      console.log("OK hire cleared pack (foundation)");
+    }
+
+    const toolsCleared = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/agent/tools`, {
+        headers: roleHeaders("office_admin"),
+      }),
+    );
+    if (toolsCleared.packId != null || (toolsCleared.pack?.length ?? 0) !== 0) {
+      fail("expected no pack tools after clear", toolsCleared);
+    } else {
+      console.log("OK pack tools unbound after clear");
+    }
   }
 
   // 2) Refuse path
