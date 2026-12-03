@@ -178,7 +178,7 @@ export async function chatRoutes(app: FastifyInstance) {
     { preHandler: requireAuth({ permissions: ["case.activity"] }) },
     async (req, reply) => {
       const { officeId, caseId } = req.params;
-      if (!store.loadCase(officeId, caseId)) {
+      if (!(await store.loadCase(officeId, caseId))) {
         return reply.code(404).send({ error: "not_found" });
       }
 
@@ -234,7 +234,7 @@ export async function chatRoutes(app: FastifyInstance) {
         void (async () => {
           if (closed) return;
           try {
-            if (!store.loadCase(officeId, caseId)) {
+            if (!(await store.loadCase(officeId, caseId))) {
               writeEvent("error", { error: "not_found" });
               close();
               return;
@@ -317,19 +317,20 @@ export async function chatRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const { officeId, caseId } = req.params;
       const actor = actorFromAuth(req.auth, req.body?.actor ?? "office-admin");
-      const existing = store.loadCase(officeId, caseId);
+      const existing = await store.loadCase(officeId, caseId);
       if (!existing) return reply.code(404).send({ error: "not_found" });
       if (!existing.takenOverBy) {
         return reply.code(409).send({ error: "case_not_taken_over" });
       }
-      const row = store.release(officeId, caseId);
+      const previousActor = existing.takenOverBy;
+      const row = await store.release(officeId, caseId);
       if (!row) return reply.code(404).send({ error: "not_found" });
       await audit.append({
         officeId,
         caseId,
         actor,
         type: "hitl.release",
-        payload: { previousActor: existing.takenOverBy },
+        payload: { previousActor },
       });
       const { activity: activityWriter } = await import("../app-context.js");
       await activityWriter.emit({
