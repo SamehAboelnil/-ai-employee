@@ -218,6 +218,55 @@ async function runChecks() {
       console.log(`OK pack tool invoke enquiry_intake — id=${intake.result?.enquiry?.id}`);
     }
 
+    // Mid-turn pack tool routing via GenericAgent (mock LLM path) — not only POST /agent/tools
+    const routedChat = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("customer"),
+        },
+        body: JSON.stringify({
+          message: "Please log this: leaking hot water system in unit 9 bathroom",
+          customerRef: "smoke-pack-route",
+        }),
+      }),
+    );
+    if (routedChat.outcome !== "grounded" && routedChat.outcome !== "refused") {
+      fail("expected pack-routed chat outcome", routedChat);
+    } else if (!routedChat.caseId) {
+      fail("missing caseId from pack-routed chat", routedChat);
+    } else {
+      const routedAudit = await json(
+        await fetch(
+          `${BASE}/v1/offices/${OFFICE}/cases/${routedChat.caseId}/audit`,
+          { headers: roleHeaders("office_admin") },
+        ),
+      );
+      const routedTypes = (routedAudit.events ?? []).map((e) => e.type);
+      const routedPackTool = (routedAudit.events ?? []).some(
+        (e) =>
+          e.type === "pack.tool.routed" &&
+          e.payload?.tool === "enquiry_intake",
+      );
+      const routedInvoke = (routedAudit.events ?? []).some(
+        (e) =>
+          e.type === "tool.requested" &&
+          e.payload?.tool === "enquiry_intake" &&
+          e.payload?.pack === true,
+      );
+      if (!routedPackTool || !routedInvoke) {
+        fail("expected mid-turn pack.tool.routed + enquiry_intake invoke", {
+          types: routedTypes,
+          events: routedAudit.events,
+        });
+      } else {
+        console.log(
+          `OK pack tool mid-turn route enquiry_intake — case=${routedChat.caseId} outcome=${routedChat.outcome}`,
+        );
+      }
+    }
+
     // Clear pack selection (Foundation handbook-only)
     const cleared = await json(
       await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {

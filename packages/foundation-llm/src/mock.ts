@@ -44,12 +44,19 @@ export class MockLlmGateway implements LlmGateway {
       };
     }
 
+    const packMatch = system.match(/PACK_RESULT:\s*(.+?)(?:\n|$)/s);
+    const packSummary = packMatch?.[1]?.trim();
     const excerptMatch = system.match(/EXCERPT:\s*(.+?)(?:\nCite:|$)/s);
     const excerpt = excerptMatch?.[1]?.trim();
     const content = redactForLlmOutput(
       excerpt
-        ? `Based on our handbook: ${excerpt.slice(0, 400)}\n\n(Cited from local knowledge.)`
-        : `I received: "${user.slice(0, 200)}". Please connect a knowledge source for grounded answers.`,
+        ? `Based on our handbook: ${excerpt.slice(0, 400)}\n\n(Cited from local knowledge.)` +
+            (packSummary
+              ? `\n\nI've also logged this with our office workflow (${packSummary.slice(0, 160)}).`
+              : "")
+        : packSummary
+          ? `Thanks — I've actioned that via our office workflow. Reference: ${packSummary.slice(0, 280)}`
+          : `I received: "${user.slice(0, 200)}". Please connect a knowledge source for grounded answers.`,
     );
 
     await this.meter.recordLlmTokens(this.officeId, 140);

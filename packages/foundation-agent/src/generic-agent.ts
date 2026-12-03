@@ -32,6 +32,19 @@ export type PackToolBindResult = {
   pack: string[];
 };
 
+/** Host-selected pack tool call for mid-turn routing (opaque to Foundation). */
+export type PackToolRoute = {
+  tool: string;
+  input: Record<string, unknown>;
+  reason?: string;
+};
+
+export type PackToolInvocation = {
+  tool: string;
+  result: unknown;
+  reason?: string;
+};
+
 export type GenericAgentDeps = {
   retriever: Retriever;
   llm: LlmGateway;
@@ -73,6 +86,20 @@ export type GenericAgentDeps = {
     officeId: string;
     foundationTools: FoundationToolInvoker;
   }) => Promise<Record<string, ToolHandler> | null | undefined>;
+  /**
+   * Select a bound pack tool mid-turn from inbound text (mock/CI path).
+   * Host/apps supply via packs-boot — Foundation never imports verticals.
+   * Return null to skip and continue cite-or-refuse.
+   */
+  routePackTool?: (args: {
+    officeId: string;
+    caseId: string;
+    packId: string;
+    query: string;
+    channel?: string;
+    customerRef?: string;
+    availableTools: string[];
+  }) => Promise<PackToolRoute | null | undefined>;
 };
 
 const DISCLOSURE =
@@ -80,7 +107,8 @@ const DISCLOSURE =
 
 /**
  * Thin GenericAgent — not LangChain.
- * Loop: HITL check → bind pack tools → search_kb → cite-or-refuse → draft → send.
+ * Loop: HITL check → bind pack tools → optional pack route/invoke →
+ * search_kb → cite-or-refuse (or pack-handled reply) → draft → send.
  * Budgets enforced; ToolBus is the only tool surface (5 foundation + optional pack).
  */
 export class GenericAgent {
@@ -274,7 +302,18 @@ export class GenericAgent {
       };
     }
 
-    // 4. Mandatory search_kb before answer
+    // Mid-turn pack tool routing (host-supplied; mock/CI path).
+    const packInvocation = await this.maybeInvokeRoutedPackTool({
+      input,
+      turnId,
+      tracker,
+      caseRow,
+      query,
+      bound,
+    });
+    const packToolsInvoked = packInvocation ? [packInvocation.tool] : undefined;
+
+    // Mandatory search_kb before grounded answer
     await this.deps.activity.emit({
       officeId: input.officeId,
       caseId: input.caseId,
@@ -285,7 +324,12 @@ export class GenericAgent {
     });
 
     if (!tracker.canInvokeTool()) {
-      return { turnId, outcome: "error", reason: "budget_exceeded" };
+      return {
+        turnId,
+        outcome: "error",
+        reason: "budget_exceeded",
+        packToolsInvoked,
+      };
     }
 
     let citations: Citation[];
@@ -303,6 +347,7 @@ export class GenericAgent {
           err instanceof Error && err.message.includes("Budget")
             ? "budget_exceeded"
             : "search_kb_failed",
+        packToolsInvoked,
       };
     }
 
@@ -332,8 +377,18 @@ export class GenericAgent {
       }
     }
 
-    // 5. Empty / unusable hits → refuse or escalate
+    // Empty hits: pack-handled reply, else refuse/escalate
     if (citations.length === 0) {
+      if (packInvocation) {
+        return this.packHandledTurn({
+          input,
+          turnId,
+          tracker,
+          query,
+          needsDisclosure,
+          packInvocation,
+        });
+      }
       if (this.emptyRetrievePolicy === "escalate") {
         return this.escalateTurn({
           input,
@@ -355,7 +410,12 @@ export class GenericAgent {
     }
 
     if (!tracker.canInvokeLlm()) {
-      return { turnId, outcome: "error", reason: "budget_exceeded" };
+      return {
+        turnId,
+        outcome: "error",
+        reason: "budget_exceeded",
+        packToolsInvoked,
+      };
     }
 
     await this.deps.activity.emit({
@@ -364,7 +424,7 @@ export class GenericAgent {
       turnId,
       type: "agent.drafting",
       statusLine: "Drafting reply",
-      payload: {},
+      payload: packInvocation ? { packTool: packInvocation.tool } : {},
     });
     await this.deps.activity.emit({
       officeId: input.officeId,
@@ -385,6 +445,9 @@ export class GenericAgent {
           `[${i + 1}] ${c.title}${c.anchor ? ` §${c.anchor}` : ""}\nEXCERPT: ${c.excerpt}`,
       )
       .join("\n\n");
+    const packContext = packInvocation
+      ? `\n\nPack tool ${packInvocation.tool} already ran this turn. Summarize handbook grounding; acknowledge the pack action briefly.\nPACK_RESULT: ${summarizePackResult(packInvocation.result)}`
+      : "";
 
     const drafted = await this.deps.llm.complete({
       messages: [
@@ -393,7 +456,8 @@ export class GenericAgent {
           content:
             "Grounded answer only. Use the excerpts. If the excerpts do not support an answer, refuse.\n\n" +
             contextBlock +
-            `\nCite: ${top.title}`,
+            `\nCite: ${top.title}` +
+            packContext,
         },
         { role: "user", content: query },
       ],
@@ -408,7 +472,12 @@ export class GenericAgent {
       : drafted.content;
 
     if (!tracker.canInvokeTool()) {
-      return { turnId, outcome: "error", reason: "budget_exceeded" };
+      return {
+        turnId,
+        outcome: "error",
+        reason: "budget_exceeded",
+        packToolsInvoked,
+      };
     }
 
     await this.toolBus.invoke("send_channel", {
@@ -423,21 +492,30 @@ export class GenericAgent {
       turnId,
       type: "agent.grounded",
       statusLine: "Grounded",
-      payload: { citationIds: citations.map((c) => c.chunkId) },
+      payload: {
+        citationIds: citations.map((c) => c.chunkId),
+        ...(packInvocation ? { packTool: packInvocation.tool } : {}),
+      },
     });
     await this.deps.audit.append({
       officeId: input.officeId,
       caseId: input.caseId,
       actor: "employee",
       type: "answer.grounded",
-      payload: { citationIds: citations.map((c) => c.chunkId) },
+      payload: {
+        citationIds: citations.map((c) => c.chunkId),
+        ...(packInvocation ? { packTool: packInvocation.tool } : {}),
+      },
     });
     await this.deps.audit.append({
       officeId: input.officeId,
       caseId: input.caseId,
       actor: "employee",
       type: "message.outbound",
-      payload: { outcome: "grounded" },
+      payload: {
+        outcome: "grounded",
+        ...(packInvocation ? { packTool: packInvocation.tool } : {}),
+      },
     });
 
     return {
@@ -445,6 +523,176 @@ export class GenericAgent {
       outcome: "grounded",
       replyBody: body,
       citationIds: citations.map((c) => c.chunkId),
+      packToolsInvoked,
+    };
+  }
+
+  /**
+   * Host router picks an opaque pack tool; Foundation only invokes if bound.
+   */
+  private async maybeInvokeRoutedPackTool(args: {
+    input: TurnInput;
+    turnId: string;
+    tracker: BudgetTracker;
+    caseRow: CaseState;
+    query: string;
+    bound: PackToolBindResult;
+  }): Promise<PackToolInvocation | null> {
+    const { input, turnId, tracker, caseRow, query, bound } = args;
+    if (
+      !bound.packId ||
+      bound.pack.length === 0 ||
+      !this.deps.routePackTool ||
+      !tracker.canInvokeTool()
+    ) {
+      return null;
+    }
+
+    let route: PackToolRoute | null | undefined;
+    try {
+      route = await this.deps.routePackTool({
+        officeId: input.officeId,
+        caseId: input.caseId,
+        packId: bound.packId,
+        query,
+        channel: caseRow.channel,
+        customerRef: caseRow.customerRef,
+        availableTools: bound.pack,
+      });
+    } catch {
+      return null;
+    }
+
+    if (!route?.tool || !bound.pack.includes(route.tool)) {
+      return null;
+    }
+
+    await this.deps.audit.append({
+      officeId: input.officeId,
+      caseId: input.caseId,
+      actor: "employee",
+      type: "pack.tool.routed",
+      payload: {
+        packId: bound.packId,
+        tool: route.tool,
+        reason: route.reason ?? null,
+      },
+    });
+    await this.deps.activity.emit({
+      officeId: input.officeId,
+      caseId: input.caseId,
+      turnId,
+      type: "agent.drafting",
+      statusLine: `Using pack tool ${route.tool}`,
+      payload: { packTool: route.tool, packId: bound.packId },
+    });
+
+    if (!tracker.canInvokeTool()) {
+      return null;
+    }
+
+    try {
+      const result = await this.toolBus.invoke(
+        route.tool,
+        route.input ?? {},
+      );
+      return { tool: route.tool, result, reason: route.reason };
+    } catch {
+      // Non-fatal — fall through to cite-or-refuse.
+      return null;
+    }
+  }
+
+  /** Reply after a pack tool ran when KB has no hits (mock/CI workflow path). */
+  private async packHandledTurn(args: {
+    input: TurnInput;
+    turnId: string;
+    tracker: BudgetTracker;
+    query: string;
+    needsDisclosure: boolean;
+    packInvocation: PackToolInvocation;
+  }): Promise<TurnResult> {
+    const { input, turnId, tracker, query, needsDisclosure, packInvocation } =
+      args;
+    const packToolsInvoked = [packInvocation.tool];
+
+    if (!tracker.canInvokeLlm() || !tracker.canInvokeTool()) {
+      return {
+        turnId,
+        outcome: "error",
+        reason: "budget_exceeded",
+        packToolsInvoked,
+      };
+    }
+
+    await this.deps.activity.emit({
+      officeId: input.officeId,
+      caseId: input.caseId,
+      turnId,
+      type: "agent.drafting",
+      statusLine: "Drafting pack-tool reply",
+      payload: { packTool: packInvocation.tool },
+    });
+
+    const drafted = await this.deps.llm.complete({
+      messages: [
+        {
+          role: "system",
+          content:
+            `Pack tool ${packInvocation.tool} handled this turn. Draft a short customer acknowledgement.\n` +
+            `PACK_RESULT: ${summarizePackResult(packInvocation.result)}`,
+        },
+        { role: "user", content: query },
+      ],
+      maxTokens: Math.min(512, this.budgets.maxTokens - tracker.tokensUsed),
+    });
+    tracker.recordLlm(
+      (drafted.inputTokens ?? 0) + (drafted.outputTokens ?? 0),
+    );
+
+    const body = needsDisclosure
+      ? DISCLOSURE + drafted.content
+      : drafted.content;
+
+    await this.toolBus.invoke("send_channel", {
+      officeId: input.officeId,
+      caseId: input.caseId,
+      body,
+    });
+
+    await this.deps.activity.emit({
+      officeId: input.officeId,
+      caseId: input.caseId,
+      turnId,
+      type: "agent.grounded",
+      statusLine: "Pack tool handled",
+      payload: { packTool: packInvocation.tool },
+    });
+    await this.deps.audit.append({
+      officeId: input.officeId,
+      caseId: input.caseId,
+      actor: "employee",
+      type: "answer.grounded",
+      payload: {
+        packTool: packInvocation.tool,
+        reason: "pack_tool",
+      },
+    });
+    await this.deps.audit.append({
+      officeId: input.officeId,
+      caseId: input.caseId,
+      actor: "employee",
+      type: "message.outbound",
+      payload: { outcome: "grounded", packTool: packInvocation.tool },
+    });
+
+    return {
+      turnId,
+      outcome: "grounded",
+      replyBody: body,
+      citationIds: [],
+      reason: "pack_tool",
+      packToolsInvoked,
     };
   }
 
@@ -584,4 +832,15 @@ export class GenericAgent {
 
 function hashQuery(query: string): string {
   return createHash("sha256").update(query).digest("hex").slice(0, 12);
+}
+
+/** Compact pack result for mock LLM context — no vertical types. */
+function summarizePackResult(result: unknown): string {
+  if (result == null) return "ok";
+  try {
+    const text = JSON.stringify(result);
+    return text.length > 600 ? `${text.slice(0, 600)}…` : text;
+  } catch {
+    return String(result);
+  }
 }

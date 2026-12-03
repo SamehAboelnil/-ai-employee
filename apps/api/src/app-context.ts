@@ -14,6 +14,7 @@ import { InMemoryCostMeter } from "@ai-employee/foundation-trust";
 import {
   loadPackToolHandlers,
   registerEnabledPacks,
+  routePackToolTurn,
 } from "@ai-employee/packs-boot";
 import { createChatRetriever } from "./knowledge-runtime.js";
 import { enqueueChannelSend } from "./outbox-runtime.js";
@@ -110,6 +111,7 @@ function buildAgent(): GenericAgent {
     },
     resolveEmployeePackId: async () => store.employee.packId,
     loadPackToolHandlers,
+    routePackTool: routePackToolTurn,
   });
 }
 

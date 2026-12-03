@@ -9,6 +9,13 @@ export {
   type ResolvePackToolHandlersOptions,
 } from "./pack-tools.js";
 
+export {
+  routePackTool,
+  routePackToolTurn,
+  type PackToolRoute,
+  type RoutePackToolArgs,
+} from "./route-pack-tool.js";
+
 /**
  * Register enabled vertical packs into the Foundation registry.
  * Apps import this package (not individual verticals) so foundation paths
