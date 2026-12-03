@@ -64,8 +64,8 @@ terraform init -backend-config=backend.hcl
 1. **pgvector:** connect to RDS and run `CREATE EXTENSION IF NOT EXISTS vector;`
 2. **Secrets:** replace `REPLACE_ME` values in `ai-employee/shared/app` (channel / auth / KB OAuth)
 3. **Images:** build + push to the ECR repos this stack creates (see runbook); defaults are `${ecr}/ai-employee-{api,worker,portal}:latest`
-4. **HTTPS:** set `acm_certificate_arn` for a Sydney ACM cert (otherwise HTTP-only ALB on :80)
-5. Set `PUBLIC_WEBHOOK_BASE_URL` to the ALB (or custom DNS) HTTPS URL
+4. **HTTPS (optional):** leave `acm_certificate_arn = ""` for HTTP-only `:80`. Set a Sydney ACM ARN to attach HTTPS `:443` (see runbook “Optional ACM HTTPS”); HTTP stays up for smoke
+5. Set `PUBLIC_WEBHOOK_BASE_URL` to the HTTPS origin once ACM + DNS are ready (Twilio needs HTTPS)
 
 ## CI (no AWS credentials)
 

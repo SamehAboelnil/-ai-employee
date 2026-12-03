@@ -192,7 +192,7 @@ Equivalent using a gitignored `terraform.tfvars` copy of the example also works 
      --service "$(terraform output -json ecs_service_names | jq -r '.api')"
    # repeat for worker + portal
    ```
-4. **HTTPS** — set `acm_certificate_arn` (Sydney ACM) and re-apply; until then ALB is HTTP `:80` only.
+4. **HTTPS (optional)** — see [Optional ACM HTTPS](#optional-acm-https) below; until a cert ARN is set the ALB is HTTP `:80` only.
 5. **Bedrock** — confirm model access for the two IDs above in `ap-southeast-2`.
 6. **Migrations** — once api/worker images run against RDS, run the app migrate path (`pnpm migrate` against `DATABASE_URL`, or a one-shot task using the api image).
 
@@ -200,6 +200,8 @@ Useful outputs:
 
 ```bash
 terraform output alb_dns_name
+terraform output alb_https_enabled
+terraform output alb_base_url
 terraform output secrets_database_url_name
 terraform output secrets_app_shared_name
 terraform output ecs_service_names
@@ -208,13 +210,34 @@ terraform output container_images
 terraform output pgvector_note
 ```
 
+## Optional ACM HTTPS
+
+Default staging ALB is **HTTP-only on :80**. Set `acm_certificate_arn` to attach an HTTPS `:443` listener (portal default + `/v1/*` + `/healthz` → api). HTTP stays up for smoke; there is no forced redirect.
+
+1. In **ACM `ap-southeast-2`**, request (or import) a certificate for your staging hostname. DNS validation is preferred.
+2. Wait until the cert status is **Issued**.
+3. In gitignored `staging.tfvars`:
+
+```hcl
+acm_certificate_arn = "arn:aws:acm:ap-southeast-2:ACCOUNT_ID:certificate/CERTIFICATE_ID"
+```
+
+Leave it as `""` (the example default) for HTTP-only. Wrong-region ARNs fail the Terraform variable validation — certs must be in Sydney.
+
+4. Re-apply (`terraform plan -var-file=staging.tfvars` then `apply`). No live apply from CI or agents without AWS credentials.
+5. Point DNS (Route53/other) at `terraform output -raw alb_dns_name`, then set `PUBLIC_WEBHOOK_BASE_URL` to the HTTPS origin (Twilio/webhooks need HTTPS).
+
+```bash
+terraform output alb_https_enabled   # true once ARN is set
+terraform output -raw alb_base_url   # https://… when enabled, else http://…
+```
+
 ## Post-apply smoke
 
 Only after ECR images + secrets + (optional) Bedrock access. Empty ECR repos will leave tasks failing to pull.
 
 ```bash
-ALB="$(terraform output -raw alb_dns_name)"
-BASE="http://${ALB}"   # or https://… once ACM is attached
+BASE="$(terraform output -raw alb_base_url)"   # http until ACM; https once attached
 
 # ALB → api target group routes /healthz and /v1/*
 curl -sf "${BASE}/healthz" | jq .
@@ -222,7 +245,7 @@ curl -sf "${BASE}/healthz" | jq .
 # With real api image + Postgres: expect persistence=postgres
 # curl -sf "${BASE}/healthz" | jq '.ok, .persistence'
 
-# Portal default listener (HTTP)
+# Portal default listener
 curl -sI "${BASE}/" | head -n 5
 
 # Optional: point local smoke at staging API (requires reachable URL + seeded office)

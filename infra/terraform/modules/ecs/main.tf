@@ -69,6 +69,10 @@ locals {
     name      = "DATABASE_URL"
     valueFrom = var.database_url_secret_arn
   }
+
+  # Trim so whitespace-only tfvars stay HTTP-only; non-empty attaches HTTPS :443.
+  https_enabled       = trimspace(var.acm_certificate_arn) != ""
+  acm_certificate_arn = trimspace(var.acm_certificate_arn)
 }
 
 resource "aws_ecs_task_definition" "api" {
@@ -295,14 +299,16 @@ resource "aws_lb_listener_rule" "api_http" {
   }
 }
 
+# Optional HTTPS — created only when acm_certificate_arn is set (Sydney ACM).
+# HTTP :80 stays available for smoke; no forced redirect (staging-friendly).
 resource "aws_lb_listener" "https" {
-  count = var.acm_certificate_arn != "" ? 1 : 0
+  count = local.https_enabled ? 1 : 0
 
   load_balancer_arn = aws_lb.this.arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.acm_certificate_arn
+  certificate_arn   = local.acm_certificate_arn
 
   default_action {
     type             = "forward"
@@ -311,7 +317,7 @@ resource "aws_lb_listener" "https" {
 }
 
 resource "aws_lb_listener_rule" "api_https" {
-  count = var.acm_certificate_arn != "" ? 1 : 0
+  count = local.https_enabled ? 1 : 0
 
   listener_arn = aws_lb_listener.https[0].arn
   priority     = 10

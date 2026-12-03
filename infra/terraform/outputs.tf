@@ -38,6 +38,16 @@ output "alb_dns_name" {
   value = module.ecs.alb_dns_name
 }
 
+output "alb_https_enabled" {
+  description = "True when acm_certificate_arn is set (HTTPS :443 listener attached)."
+  value       = module.ecs.alb_https_enabled
+}
+
+output "alb_base_url" {
+  description = "Suggested public base URL (https when ACM attached, else http). Prefer custom DNS + HTTPS for PUBLIC_WEBHOOK_BASE_URL."
+  value       = "${module.ecs.alb_https_enabled ? "https" : "http"}://${module.ecs.alb_dns_name}"
+}
+
 output "ecs_service_names" {
   value = {
     api    = module.ecs.api_service_name

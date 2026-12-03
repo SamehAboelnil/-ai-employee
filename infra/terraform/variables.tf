@@ -134,9 +134,17 @@ variable "enable_nat_gateway" {
 }
 
 variable "acm_certificate_arn" {
-  description = "Optional ACM cert ARN for HTTPS listeners. Empty = HTTP-only staging ALB."
+  description = "Optional ACM cert ARN (ap-southeast-2) for an ALB HTTPS :443 listener. Empty string = HTTP-only ALB on :80 (default staging)."
   type        = string
   default     = ""
+
+  validation {
+    condition = (
+      trimspace(var.acm_certificate_arn) == "" ||
+      can(regex("^arn:aws:acm:ap-southeast-2:[0-9]{12}:certificate/.+", trimspace(var.acm_certificate_arn)))
+    )
+    error_message = "acm_certificate_arn must be empty or an ACM ARN in ap-southeast-2 (arn:aws:acm:ap-southeast-2:ACCOUNT:certificate/…)."
+  }
 }
 
 variable "bedrock_chat_model_id" {
