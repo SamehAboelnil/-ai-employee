@@ -1,2 +1,13 @@
 export * from "./retriever.js";
 export * from "./fixture-retriever.js";
+export * from "./chunking.js";
+export * from "./embedder.js";
+export * from "./store.js";
+export * from "./pg-store.js";
+export * from "./ingest.js";
+export * from "./registry.js";
+export * from "./vector-retriever.js";
+export { UploadSourceDriver } from "./drivers/upload.js";
+export { UrlSourceDriver } from "./drivers/url.js";
+export type { UrlFetcher, UrlConfig } from "./drivers/url.js";
+export type { UploadConfig } from "./drivers/upload.js";

@@ -5,14 +5,15 @@ import {
   MemoryAuditWriter,
 } from "@ai-employee/foundation-audit";
 import { PortalChannelAdapter } from "@ai-employee/foundation-channels";
-import { FixtureRetriever } from "@ai-employee/foundation-knowledge";
 import { createLlmGateway } from "@ai-employee/foundation-llm";
+import { createChatRetriever } from "./knowledge-runtime.js";
 import { store } from "./store.js";
 
 export const audit = new MemoryAuditWriter();
 export const activity = new MemoryActivityWriter();
 export const portalChannel = new PortalChannelAdapter();
-export const retriever = new FixtureRetriever();
+/** Fixture by default; set KB_MODE=vector to use ingest/pgvector Retriever. */
+export const retriever = createChatRetriever();
 export const llm = createLlmGateway();
 
 const emptyRetrievePolicy =
