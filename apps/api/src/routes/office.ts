@@ -1,6 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { resolveWhatsAppHireStatus } from "@ai-employee/foundation-channels";
+import {
+  resolveEmailHireStatus,
+  resolveSmsHireStatus,
+  resolveWhatsAppHireStatus,
+} from "@ai-employee/foundation-channels";
 import { costMeter } from "../app-context.js";
 import { store } from "../store.js";
 
@@ -59,12 +63,16 @@ export async function officeRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: "unknown_channel" });
       }
       ConnectSchema.safeParse(req.body ?? {});
-      const whatsappStatus =
-        type === "whatsapp" ? resolveWhatsAppHireStatus() : undefined;
-      const employee = store.connectChannel(
-        type as "portal" | "sms" | "email" | "whatsapp",
-        whatsappStatus,
-      );
+      const channel = type as "portal" | "sms" | "email" | "whatsapp";
+      const status =
+        channel === "sms"
+          ? resolveSmsHireStatus()
+          : channel === "email"
+            ? resolveEmailHireStatus()
+            : channel === "whatsapp"
+              ? resolveWhatsAppHireStatus()
+              : "connected";
+      const employee = store.connectChannel(channel, status);
       return { ok: true, channels: employee.channels };
     },
   );

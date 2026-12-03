@@ -70,7 +70,8 @@ function asStringParams(body: unknown, raw?: Buffer): Record<string, string> {
 /**
  * Inbound CPaaS / email / WhatsApp webhooks.
  * POST /v1/webhooks/:provider
- *   twilio | postmark | sms | email | twilio-whatsapp | whatsapp
+ *   twilio | postmark | sms | email | ses | twilio-whatsapp | whatsapp
+ * TrustPlane: Twilio sig (SMS/WA) or HMAC; ReplayGuard on sig + MessageSid.
  * Ack fast; run agent turn in-process for M0 stub.
  */
 export async function webhookRoutes(app: FastifyInstance) {

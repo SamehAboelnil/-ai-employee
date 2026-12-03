@@ -17,7 +17,6 @@ export const audit = new MemoryAuditWriter();
 export const activity = new MemoryActivityWriter();
 export const channels: ChannelRegistry = createChannelRegistry({
   defaultOfficeId: store.demo.officeId,
-  stub: true,
 });
 export const portalChannel = channels.portal!;
 /** Fixture by default; set KB_MODE=vector to use ingest/pgvector Retriever. */
