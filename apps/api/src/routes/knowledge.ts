@@ -168,7 +168,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
         type: "kb.sync.started",
         payload: { sourceId: id, mode: "fixture" },
       });
-      const kb = store.markSynced();
+      const kb = await store.markSynced();
       await audit.append({
         officeId,
         actor,

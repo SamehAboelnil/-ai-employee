@@ -1,13 +1,13 @@
 /**
  * Seed demo office + handbook KB sanity check.
  * Postgres migrate is separate (`make migrate`); default chat path uses fixture KB.
- * Knowledge lane registry (upload/url) is available via /v1/.../knowledge/* routes.
+ * When DATABASE_URL is set, also upserts demo tenant/office/employee into Postgres.
  */
 import "./load-env.js";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { store } from "./store.js";
+import { createRuntimeStore, setStore, store } from "./store.js";
 import {
   FixtureRetriever,
   KnowledgeSourceRegistry,
@@ -19,12 +19,25 @@ import { ensureDemoOfficeInDb } from "./knowledge-runtime.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
+  const runtime = createRuntimeStore();
+  setStore(runtime);
+  try {
+    await runtime.ready();
+  } catch (err) {
+    console.warn(
+      "Runtime store ready skipped:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+
   const retriever = new FixtureRetriever();
   const hits = await retriever.search(store.demo.officeId, "office hours", {
     k: 2,
   });
 
-  console.log("Demo office seeded (in-memory + fixture handbook KB)");
+  console.log(
+    `Demo office seeded (persistence=${store.mode} + fixture handbook KB)`,
+  );
   console.log(JSON.stringify(store.demo, null, 2));
   console.log(`Fixture KB hits for "office hours": ${hits.length}`);
   if (hits.length < 1) {
@@ -34,10 +47,10 @@ async function main() {
     console.log(`  - ${h.title}#${h.anchor ?? ""} score=${h.score.toFixed(2)}`);
   }
 
-  // Optional: persist demo tenant/office when KB_STORE=postgres + migrate done.
+  // Also ensure seed via knowledge helper (no-op without DATABASE_URL).
   try {
     await ensureDemoOfficeInDb();
-    if ((process.env.KB_STORE ?? "memory") === "postgres") {
+    if (process.env.DATABASE_URL?.trim()) {
       console.log("Demo office upserted into Postgres");
     }
   } catch (err) {

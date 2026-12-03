@@ -1,0 +1,199 @@
+import { randomUUID } from "node:crypto";
+import type {
+  CaseRow,
+  DemoOffice,
+  EmployeeConfig,
+  InternalTaskRow,
+  KbSourceState,
+  MessageRow,
+  RuntimeStore,
+} from "./store-types.js";
+import {
+  defaultEmployee,
+  defaultKb,
+  demoIdsFromEnv,
+} from "./store-types.js";
+
+/** In-memory runtime when DATABASE_URL is unset (CI / no Compose). */
+export class MemoryRuntimeStore implements RuntimeStore {
+  readonly mode = "memory" as const;
+  demo: DemoOffice;
+  cases = new Map<string, CaseRow>();
+  messages: MessageRow[] = [];
+  internalTasks: InternalTaskRow[] = [];
+  /** Dedupe: officeId|provider|providerMessageId */
+  seenProviderMessages = new Set<string>();
+  employee: EmployeeConfig;
+  kb: KbSourceState;
+
+  constructor() {
+    this.demo = demoIdsFromEnv();
+    this.employee = defaultEmployee(this.demo.employeeName);
+    this.kb = defaultKb();
+  }
+
+  async ready(): Promise<void> {
+    // no-op
+  }
+
+  async getOrCreateCase(args: {
+    officeId: string;
+    caseId?: string;
+    customerRef: string;
+    channel: string;
+  }): Promise<CaseRow> {
+    if (args.caseId) {
+      const existing = this.cases.get(args.caseId);
+      if (existing) return existing;
+    }
+    for (const row of this.cases.values()) {
+      if (
+        row.officeId === args.officeId &&
+        row.customerRef === args.customerRef &&
+        row.channel === args.channel &&
+        !row.takenOverBy
+      ) {
+        return row;
+      }
+    }
+    const id = args.caseId ?? randomUUID();
+    const row: CaseRow = {
+      id,
+      officeId: args.officeId,
+      channel: args.channel,
+      customerRef: args.customerRef,
+      takenOverBy: null,
+      disclosureShownAt: null,
+    };
+    this.cases.set(id, row);
+    return row;
+  }
+
+  async loadCase(officeId: string, caseId: string): Promise<CaseRow | null> {
+    const row = this.cases.get(caseId);
+    if (!row || row.officeId !== officeId) return null;
+    return row;
+  }
+
+  async listCases(officeId: string): Promise<CaseRow[]> {
+    return [...this.cases.values()].filter((c) => c.officeId === officeId);
+  }
+
+  async addMessage(
+    row: Omit<MessageRow, "id" | "createdAt"> & { id?: string },
+  ): Promise<MessageRow> {
+    const full: MessageRow = {
+      ...row,
+      id: row.id ?? randomUUID(),
+      createdAt: new Date().toISOString(),
+    };
+    this.messages.push(full);
+    return full;
+  }
+
+  async listMessages(officeId: string, caseId: string): Promise<MessageRow[]> {
+    return this.messages.filter(
+      (m) => m.officeId === officeId && m.caseId === caseId,
+    );
+  }
+
+  async claimProviderMessage(
+    officeId: string,
+    provider: string,
+    providerMessageId: string | undefined,
+  ): Promise<boolean> {
+    if (!providerMessageId) return true;
+    const key = `${officeId}|${provider}|${providerMessageId}`;
+    if (this.seenProviderMessages.has(key)) return false;
+    this.seenProviderMessages.add(key);
+    return true;
+  }
+
+  async takeover(
+    officeId: string,
+    caseId: string,
+    actor: string,
+  ): Promise<CaseRow | null> {
+    const row = await this.loadCase(officeId, caseId);
+    if (!row) return null;
+    row.takenOverBy = actor;
+    this.employee.status = "paused";
+    return row;
+  }
+
+  async release(officeId: string, caseId: string): Promise<CaseRow | null> {
+    const row = await this.loadCase(officeId, caseId);
+    if (!row) return null;
+    row.takenOverBy = null;
+    this.employee.status = "on_duty";
+    return row;
+  }
+
+  async markDisclosure(officeId: string, caseId: string): Promise<void> {
+    const row = await this.loadCase(officeId, caseId);
+    if (row) row.disclosureShownAt = new Date().toISOString();
+  }
+
+  async createInternalTask(args: {
+    id: string;
+    officeId: string;
+    caseId?: string;
+    title: string;
+  }): Promise<InternalTaskRow> {
+    const row: InternalTaskRow = {
+      id: args.id,
+      officeId: args.officeId,
+      caseId: args.caseId,
+      title: args.title,
+      status: "open",
+      createdAt: new Date().toISOString(),
+    };
+    this.internalTasks.push(row);
+    return row;
+  }
+
+  async updateEmployee(
+    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope">>,
+  ): Promise<EmployeeConfig> {
+    if (patch.name) {
+      this.employee.name = patch.name;
+      this.employee.avatarInitial = patch.name.slice(0, 1).toUpperCase();
+      this.demo.employeeName = patch.name;
+    }
+    if (patch.jobScope) this.employee.jobScope = patch.jobScope;
+    return this.employee;
+  }
+
+  async connectChannel(
+    type: keyof EmployeeConfig["channels"],
+    status?: EmployeeConfig["channels"][keyof EmployeeConfig["channels"]],
+  ): Promise<EmployeeConfig> {
+    if (type === "portal") {
+      this.employee.channels.portal = "connected";
+    } else if (type === "sms") {
+      this.employee.channels.sms =
+        (status as EmployeeConfig["channels"]["sms"] | undefined) ?? "stub";
+    } else if (type === "email") {
+      this.employee.channels.email =
+        (status as EmployeeConfig["channels"]["email"] | undefined) ?? "stub";
+    } else {
+      this.employee.channels.whatsapp =
+        (status as EmployeeConfig["channels"]["whatsapp"] | undefined) ??
+        "stub";
+    }
+    return this.employee;
+  }
+
+  async markSynced(): Promise<KbSourceState> {
+    const started = Date.now();
+    this.kb.status = "healthy";
+    this.kb.syncedAt = new Date().toISOString();
+    this.kb.lastJob = {
+      indexed: this.kb.chunkCount,
+      errors: 0,
+      durationMs: Math.max(80, Date.now() - started + 80),
+    };
+    this.employee.status = "on_duty";
+    return this.kb;
+  }
+}

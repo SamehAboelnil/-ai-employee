@@ -6,7 +6,13 @@ import {
 } from "@ai-employee/foundation-contracts";
 import { z } from "zod";
 import { actorFromAuth, requireAuth } from "../auth.js";
-import { activity, agent, audit, costMeter } from "../app-context.js";
+import {
+  activity,
+  agent,
+  audit,
+  costMeter,
+  persistenceMode,
+} from "../app-context.js";
 import { store } from "../store.js";
 
 const HumanMessageSchema = z.object({
@@ -35,14 +41,15 @@ export async function chatRoutes(app: FastifyInstance) {
       }
 
       const { message, customerRef } = parsed.data;
-      const caseRow = store.getOrCreateCase({
+      const caseRow = await store.getOrCreateCase({
         officeId,
         caseId: parsed.data.caseId,
         customerRef,
         channel: "portal",
       });
 
-      const isNew = store.listMessages(officeId, caseRow.id).length === 0;
+      const existingMessages = await store.listMessages(officeId, caseRow.id);
+      const isNew = existingMessages.length === 0;
       if (isNew) {
         await audit.append({
           officeId,
@@ -53,7 +60,7 @@ export async function chatRoutes(app: FastifyInstance) {
         });
       }
 
-      store.addMessage({
+      await store.addMessage({
         officeId,
         caseId: caseRow.id,
         direction: "inbound",
@@ -130,11 +137,11 @@ export async function chatRoutes(app: FastifyInstance) {
     { preHandler: requireAuth({ permissions: ["case.read"] }) },
     async (req, reply) => {
       const { officeId, caseId } = req.params;
-      const caseRow = store.loadCase(officeId, caseId);
+      const caseRow = await store.loadCase(officeId, caseId);
       if (!caseRow) return reply.code(404).send({ error: "not_found" });
       return {
         case: caseRow,
-        messages: store.listMessages(officeId, caseId),
+        messages: await store.listMessages(officeId, caseId),
         employee: store.employee.name,
       };
     },
@@ -147,7 +154,7 @@ export async function chatRoutes(app: FastifyInstance) {
     { preHandler: requireAuth({ permissions: ["case.activity"] }) },
     async (req, reply) => {
       const { officeId, caseId } = req.params;
-      if (!store.loadCase(officeId, caseId)) {
+      if (!(await store.loadCase(officeId, caseId))) {
         return reply.code(404).send({ error: "not_found" });
       }
       return { events: await activity.list(officeId, caseId) };
@@ -161,7 +168,7 @@ export async function chatRoutes(app: FastifyInstance) {
     { preHandler: requireAuth({ permissions: ["case.audit"] }) },
     async (req, reply) => {
       const { officeId, caseId } = req.params;
-      if (!store.loadCase(officeId, caseId)) {
+      if (!(await store.loadCase(officeId, caseId))) {
         return reply.code(404).send({ error: "not_found" });
       }
       const events = await audit.list(officeId, caseId);
@@ -180,7 +187,7 @@ export async function chatRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const { officeId, caseId } = req.params;
       const actor = actorFromAuth(req.auth, req.body?.actor ?? "office-admin");
-      const row = store.takeover(officeId, caseId, actor);
+      const row = await store.takeover(officeId, caseId, actor);
       if (!row) return reply.code(404).send({ error: "not_found" });
       await audit.append({
         officeId,
@@ -210,7 +217,7 @@ export async function chatRoutes(app: FastifyInstance) {
     { preHandler: requireAuth({ permissions: ["case.human_message"] }) },
     async (req, reply) => {
       const { officeId, caseId } = req.params;
-      const caseRow = store.loadCase(officeId, caseId);
+      const caseRow = await store.loadCase(officeId, caseId);
       if (!caseRow) return reply.code(404).send({ error: "not_found" });
 
       const parsed = HumanMessageSchema.safeParse(req.body);
@@ -226,7 +233,7 @@ export async function chatRoutes(app: FastifyInstance) {
         parsed.data.actor ?? "office-admin",
       );
 
-      const msg = store.addMessage({
+      const msg = await store.addMessage({
         officeId,
         caseId,
         direction: "outbound",
@@ -263,5 +270,8 @@ export async function chatRoutes(app: FastifyInstance) {
     },
   );
 
-  app.get("/healthz", async () => ({ ok: true }));
+  app.get("/healthz", async () => ({
+    ok: true,
+    persistence: persistenceMode,
+  }));
 }

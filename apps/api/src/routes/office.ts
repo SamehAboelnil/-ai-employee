@@ -46,7 +46,7 @@ export async function officeRoutes(app: FastifyInstance) {
       if (!parsed.success) {
         return reply.code(400).send({ error: "invalid_body" });
       }
-      const employee = store.updateEmployee(parsed.data);
+      const employee = await store.updateEmployee(parsed.data);
       return { ok: true, employee };
     },
   );
@@ -72,7 +72,7 @@ export async function officeRoutes(app: FastifyInstance) {
             : channel === "whatsapp"
               ? resolveWhatsAppHireStatus()
               : "connected";
-      const employee = store.connectChannel(channel, status);
+      const employee = await store.connectChannel(channel, status);
       return { ok: true, channels: employee.channels };
     },
   );
@@ -84,13 +84,17 @@ export async function officeRoutes(app: FastifyInstance) {
       if (req.params.officeId !== store.demo.officeId) {
         return reply.code(403).send({ error: "office_forbidden" });
       }
-      const cases = store.listCases(req.params.officeId).map((c) => ({
-        id: c.id,
-        channel: c.channel,
-        customerRef: c.customerRef,
-        takenOverBy: c.takenOverBy ?? null,
-        messageCount: store.listMessages(req.params.officeId, c.id).length,
-      }));
+      const caseRows = await store.listCases(req.params.officeId);
+      const cases = await Promise.all(
+        caseRows.map(async (c) => ({
+          id: c.id,
+          channel: c.channel,
+          customerRef: c.customerRef,
+          takenOverBy: c.takenOverBy ?? null,
+          messageCount: (await store.listMessages(req.params.officeId, c.id))
+            .length,
+        })),
+      );
       return { cases };
     },
   );

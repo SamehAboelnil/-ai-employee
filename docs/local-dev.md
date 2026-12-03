@@ -21,16 +21,17 @@ docker compose -f infra/compose/docker-compose.yml up -d
 # 2. Env (safe local defaults — fake/stub Bedrock)
 cp .env.example .env
 # Defaults: LLM_MODE=mock, KB_MODE=fixture, KB_STORE=memory, SMS/email stubs
+# DATABASE_URL set → Case/Session + audit persist in Postgres (required for local demo path)
 
 # 3. Install + build workspace packages
 pnpm install
 pnpm build
 
-# 4. Migrate schema (needs Postgres up)
+# 4. Migrate schema (needs Postgres up) — includes cases, messages, audit_events, outbox, KB
 pnpm migrate
 # equivalent: make migrate
 
-# 5. Seed / sanity-check demo office + handbook KB
+# 5. Seed / sanity-check demo office + handbook KB (+ Postgres demo tenant/employee)
 pnpm proto
 # equivalent: make proto
 

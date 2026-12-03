@@ -189,7 +189,7 @@ export const messages = pgTable(
       .defaultNow(),
   },
   (t) => [
-    // SQL migration uses NULLS NOT DISTINCT; Drizzle schema mirrors columns.
+    // SQL migration uses NULLS DISTINCT (0005) so portal rows with null provider ids coexist.
     uniqueIndex("messages_dedupe_idx").on(
       t.officeId,
       t.provider,
