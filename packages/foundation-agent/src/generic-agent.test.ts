@@ -33,6 +33,19 @@ function makeAgent(opts?: {
   tasks?: { title: string }[];
   packId?: string | null;
   packHandlers?: Record<string, (input: Record<string, unknown>) => Promise<unknown>>;
+  routePackTool?: (args: {
+    officeId: string;
+    caseId: string;
+    packId: string;
+    query: string;
+    channel?: string;
+    customerRef?: string;
+    availableTools: string[];
+  }) => Promise<
+    | { tool: string; input: Record<string, unknown>; reason?: string }
+    | null
+    | undefined
+  >;
 }) {
   const cases = opts?.cases ?? new Map<string, CaseState>();
   const outbound: string[] = opts?.outbound ?? [];
@@ -67,6 +80,7 @@ function makeAgent(opts?: {
     loadPackToolHandlers: opts?.packHandlers
       ? async () => opts.packHandlers!
       : undefined,
+    routePackTool: opts?.routePackTool,
   });
 
   return { agent, audit, activity, cases, outbound, tasks };
@@ -299,5 +313,88 @@ describe("GenericAgent.turn", () => {
     expect(bound.packId).toBeNull();
     expect(bound.pack).toEqual([]);
     expect(bound.foundation).toHaveLength(5);
+  });
+
+  it("selects and invokes a bound pack tool mid-turn via host router", async () => {
+    const row = makeCase({
+      lastInbound: "Please log this: leaking tap in unit 12 bathroom",
+      disclosureShownAt: new Date().toISOString(),
+    });
+    const invoked: Array<{ tool: string; input: Record<string, unknown> }> =
+      [];
+    const { agent, audit, outbound } = makeAgent({
+      cases: new Map([[row.id, row]]),
+      packId: "demo-pack",
+      packHandlers: {
+        demo_intake: async (input) => {
+          invoked.push({ tool: "demo_intake", input });
+          return { workflow: "demo_intake", ok: true, id: "enq-1" };
+        },
+      },
+      routePackTool: async ({ query, availableTools, officeId }) => {
+        if (!availableTools.includes("demo_intake")) return null;
+        if (!/leak|log/i.test(query)) return null;
+        return {
+          tool: "demo_intake",
+          reason: "demo_keywords",
+          input: { officeId, subject: query.slice(0, 40), body: query },
+        };
+      },
+    });
+
+    const result = await agent.turn({
+      officeId: OFFICE,
+      caseId: row.id,
+      trigger: "inbound",
+    });
+
+    expect(result.outcome).toBe("grounded");
+    expect(result.packToolsInvoked).toEqual(["demo_intake"]);
+    expect(result.reason).toBe("pack_tool");
+    expect(invoked).toHaveLength(1);
+    expect(outbound[0]).toMatch(/workflow|actioned|office/i);
+
+    const audits = await audit.list(OFFICE, row.id);
+    expect(audits.some((a) => a.type === "pack.tool.routed")).toBe(true);
+    expect(
+      audits.some(
+        (a) =>
+          a.type === "tool.requested" &&
+          (a.payload as { tool?: string; pack?: boolean }).tool ===
+            "demo_intake" &&
+          (a.payload as { pack?: boolean }).pack === true,
+      ),
+    ).toBe(true);
+  });
+
+  it("does not invoke pack tools mid-turn when router returns null", async () => {
+    const row = makeCase({
+      lastInbound: "What are the office hours for support?",
+    });
+    let routed = 0;
+    const { agent } = makeAgent({
+      cases: new Map([[row.id, row]]),
+      packId: "demo-pack",
+      packHandlers: {
+        demo_intake: async () => {
+          routed += 10;
+          return { ok: true };
+        },
+      },
+      routePackTool: async () => {
+        routed += 1;
+        return null;
+      },
+    });
+
+    const result = await agent.turn({
+      officeId: OFFICE,
+      caseId: row.id,
+      trigger: "inbound",
+    });
+
+    expect(result.outcome).toBe("grounded");
+    expect(result.packToolsInvoked).toBeUndefined();
+    expect(routed).toBe(1);
   });
 });

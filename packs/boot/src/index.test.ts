@@ -10,6 +10,7 @@ import {
   registerEnabledPacks,
   resetPackRuntimeState,
   resolvePackToolHandlers,
+  routePackTool,
 } from "./index.js";
 
 const OFFICE = "11111111-1111-4111-8111-111111111111";
@@ -76,5 +77,37 @@ describe("packs-boot", () => {
       resolvePackToolHandlers("no-such-pack", { officeId: OFFICE }),
       null,
     );
+  });
+
+  it("routes enquiry intake mid-turn for workflow keywords", () => {
+    registerEnabledPacks();
+    const packId = loadPacks()[0]!.id;
+    const caseId = "22222222-2222-4222-8222-222222222222";
+    const route = routePackTool({
+      officeId: OFFICE,
+      caseId,
+      packId,
+      query: "Please log this: leaking tap in unit 12 bathroom",
+      channel: "portal",
+      customerRef: "boot-customer",
+      availableTools: ["enquiry_intake", "arrears_soft_collect"],
+    });
+    assert.ok(route);
+    assert.equal(route!.tool, "enquiry_intake");
+    assert.equal(route!.input.officeId, OFFICE);
+    assert.equal(route!.input.body, "Please log this: leaking tap in unit 12 bathroom");
+  });
+
+  it("skips pack routing for handbook FAQ phrasing", () => {
+    registerEnabledPacks();
+    const packId = loadPacks()[0]!.id;
+    const route = routePackTool({
+      officeId: OFFICE,
+      caseId: "22222222-2222-4222-8222-222222222222",
+      packId,
+      query: "What are your office hours?",
+      availableTools: ["enquiry_intake", "arrears_soft_collect"],
+    });
+    assert.equal(route, null);
   });
 });
