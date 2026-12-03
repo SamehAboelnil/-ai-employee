@@ -1,4 +1,9 @@
-import type { CreatePmsNoteInput, PmsEnquiry, PmsNote } from "./types.js";
+import type {
+  CreatePmsEnquiryInput,
+  CreatePmsNoteInput,
+  PmsEnquiry,
+  PmsNote,
+} from "./types.js";
 
 /**
  * Vendor-neutral PMS connector for the Property Office pack.
@@ -10,6 +15,9 @@ export interface PmsConnector {
   /** Read a single enquiry / inbound request from the PMS. */
   readEnquiry(enquiryId: string): Promise<PmsEnquiry | null>;
 
-  /** Create a note on an enquiry (or related PMS entity). */
+  /** Create / log an inbound enquiry in the PMS. */
+  createEnquiry(input: CreatePmsEnquiryInput): Promise<PmsEnquiry>;
+
+  /** Create a note on an enquiry (general or maintenance). */
   createNote(input: CreatePmsNoteInput): Promise<PmsNote>;
 }
