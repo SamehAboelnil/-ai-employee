@@ -336,7 +336,7 @@ describe("property-office HITL spend → Foundation bridge", () => {
     assert.equal(cases.get(CASE_ID)?.takenOverBy, "spend-hitl");
     assert.equal(audit.map((e) => e.type).join(","), "hitl.takeover");
     assert.equal(activity.map((e) => e.type).join(","), "agent.paused");
-    assert.equal(activity[0]?.statusLine, "Paused — human takeover");
+    assert.equal(activity[0]?.statusLine, "Paused — spend-cap approval");
     assert.equal(audit[0]?.payload.estimatedSpendAud, 1200);
   });
 
@@ -370,7 +370,7 @@ describe("property-office HITL spend → Foundation bridge", () => {
       activity.map((e) => e.type),
       ["agent.paused", "agent.listening"],
     );
-    assert.equal(activity[1]?.statusLine, "Listening");
+    assert.equal(activity[1]?.statusLine, "Listening — spend-cap cleared");
     assert.equal(audit[1]?.payload.decision, "approved");
   });
 

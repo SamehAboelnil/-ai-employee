@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import {
   fetchActivity,
   fetchCase,
@@ -20,6 +20,64 @@ type Props = {
   role: "office_admin" | "ops";
 };
 
+type CaseListItem = {
+  id: string;
+  customerRef: string;
+  channel: string;
+  messageCount: number;
+  takenOverBy: string | null;
+};
+
+/** Detect spend-cap HITL pause from Live activity / takeover actor (generic copy only). */
+function resolveSpendCapPause(
+  activity: ActivityEvent[],
+  takenOverBy?: string | null,
+): {
+  active: boolean;
+  estimatedSpendAud?: number;
+  spendCapAud?: number;
+} {
+  if (!takenOverBy) return { active: false };
+
+  const latestPause = [...activity]
+    .reverse()
+    .find((e) => e.type === "agent.paused");
+  const payload = latestPause?.payload;
+  const reason =
+    payload && typeof payload.reason === "string" ? payload.reason : undefined;
+  const actorFromPayload =
+    payload && typeof payload.actor === "string" ? payload.actor : undefined;
+  const statusLine = latestPause?.statusLine ?? "";
+
+  const byReason = reason === "spend_cap";
+  const byActor =
+    takenOverBy === "spend-hitl" ||
+    takenOverBy.startsWith("spend-") ||
+    actorFromPayload === "spend-hitl";
+  const byStatus = /spend-?cap/i.test(statusLine);
+  const active = byReason || byActor || byStatus;
+  if (!active) return { active: false };
+
+  const estimatedSpendAud =
+    payload && typeof payload.estimatedSpendAud === "number"
+      ? payload.estimatedSpendAud
+      : undefined;
+  const spendCapAud =
+    payload && typeof payload.spendCapAud === "number"
+      ? payload.spendCapAud
+      : undefined;
+
+  return { active: true, estimatedSpendAud, spendCapAud };
+}
+
+function formatAud(amount: number): string {
+  return new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency: "AUD",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
 export function LiveScreen({
   caseId,
   onCaseChange,
@@ -28,9 +86,7 @@ export function LiveScreen({
 }: Props) {
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
-  const [cases, setCases] = useState<
-    { id: string; customerRef: string; channel: string; messageCount: number }[]
-  >([]);
+  const [cases, setCases] = useState<CaseListItem[]>([]);
   const [humanBody, setHumanBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -42,14 +98,19 @@ export function LiveScreen({
     setActivity(a.events);
   }, []);
 
+  const refreshCases = useCallback(async () => {
+    const r = await listCases();
+    setCases(r.cases);
+    return r.cases;
+  }, []);
+
   useEffect(() => {
-    void listCases()
-      .then((r) => {
-        setCases(r.cases);
-        if (!caseId && r.cases[0]) onCaseChange(r.cases[0].id);
+    void refreshCases()
+      .then((listed) => {
+        if (!caseId && listed[0]) onCaseChange(listed[0].id);
       })
       .catch((err) => setError(String(err)));
-  }, [caseId, onCaseChange]);
+  }, [caseId, onCaseChange, refreshCases]);
 
   useEffect(() => {
     if (!caseId) return;
@@ -66,17 +127,35 @@ export function LiveScreen({
       }, 2500);
     };
 
+    const onHitlActivity = (event: ActivityEvent) => {
+      if (event.type === "agent.paused" || event.type === "agent.listening") {
+        void refresh(caseId).catch(() => undefined);
+        void refreshCases().catch(() => undefined);
+      }
+    };
+
     void fetchCase(caseId)
       .then((c) => setDetail(c))
       .catch((err) => setError(String(err)));
 
     stopStream = subscribeActivityStream(caseId, {
-      onSnapshot: (events) => setActivity(events),
-      onEvent: (event) =>
+      onSnapshot: (events) => {
+        setActivity(events);
+        if (
+          events.some(
+            (e) => e.type === "agent.paused" || e.type === "agent.listening",
+          )
+        ) {
+          void refresh(caseId).catch(() => undefined);
+        }
+      },
+      onEvent: (event) => {
         setActivity((prev) => {
           if (event.id && prev.some((e) => e.id === event.id)) return prev;
           return [...prev, event];
-        }),
+        });
+        onHitlActivity(event);
+      },
       onError: () => {
         if (!usePoll) startPoll();
       },
@@ -98,12 +177,21 @@ export function LiveScreen({
       stopStream?.();
       if (poll) clearInterval(poll);
     };
-  }, [caseId, refresh]);
+  }, [caseId, refresh, refreshCases]);
 
   const paused = Boolean(detail?.case.takenOverBy);
+  const spendPause = useMemo(
+    () => resolveSpendCapPause(activity, detail?.case.takenOverBy),
+    [activity, detail?.case.takenOverBy],
+  );
+
   const statusLine =
     activity.filter((e) => e.statusLine).at(-1)?.statusLine ??
-    (paused ? "Paused — human takeover" : "Listening");
+    (paused
+      ? spendPause.active
+        ? "Paused — spend-cap approval"
+        : "Paused — human takeover"
+      : "Listening");
 
   function doTakeover() {
     if (!caseId) return;
@@ -111,6 +199,7 @@ export function LiveScreen({
       try {
         await takeover(caseId, role === "ops" ? "ops" : "office-admin");
         await refresh(caseId);
+        await refreshCases();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -123,6 +212,7 @@ export function LiveScreen({
       try {
         await releaseCase(caseId, role === "ops" ? "ops" : "office-admin");
         await refresh(caseId);
+        await refreshCases();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -168,6 +258,7 @@ export function LiveScreen({
               }
             >
               {c.customerRef} · {c.channel}
+              {c.takenOverBy ? " · paused" : ""}
             </button>
           ))}
         </div>
@@ -193,12 +284,36 @@ export function LiveScreen({
             <span className="quiet">{detail?.case.customerRef}</span>
             <span
               className="status-dot"
-              data-tone={paused ? "warn" : "ok"}
+              data-tone={paused ? (spendPause.active ? "danger" : "warn") : "ok"}
             >
-              {paused ? "Agent paused" : "AI active"}
+              {paused
+                ? spendPause.active
+                  ? "Agent paused · spend-cap"
+                  : "Agent paused"
+                : "AI active"}
             </span>
             <span className="quiet">Policy · grounded-only</span>
           </div>
+
+          {paused && spendPause.active ? (
+            <div className="spend-hitl-banner" role="status">
+              <strong>Spend-cap HITL</strong>
+              <span>
+                Agent outbound is paused until a human releases this case.
+                {spendPause.estimatedSpendAud != null &&
+                spendPause.spendCapAud != null
+                  ? ` Estimated ${formatAud(spendPause.estimatedSpendAud)} exceeds cap ${formatAud(spendPause.spendCapAud)}.`
+                  : null}
+              </span>
+              <button
+                className="btn-primary"
+                disabled={pending}
+                onClick={doRelease}
+              >
+                Release to AI
+              </button>
+            </div>
+          ) : null}
 
           <div className="live-layout">
             <div>
@@ -225,12 +340,20 @@ export function LiveScreen({
                 </div>
               </div>
 
-              <div className="panel-block hitl" data-paused={paused}>
+              <div
+                className="panel-block hitl"
+                data-paused={paused}
+                data-reason={spendPause.active ? "spend_cap" : undefined}
+              >
                 <div style={{ fontWeight: 650, marginBottom: "0.35rem" }}>
-                  Human takeover
+                  {spendPause.active
+                    ? "Spend-cap pause"
+                    : "Human takeover"}
                 </div>
                 <p className="quiet" style={{ marginTop: 0 }}>
-                  Agent will pause outbound tools
+                  {spendPause.active
+                    ? "Pack spend gate opened Foundation HITL. Review the amount, then release to resume the agent."
+                    : "Agent will pause outbound tools"}
                 </p>
                 {!paused ? (
                   <button
@@ -243,7 +366,22 @@ export function LiveScreen({
                 ) : (
                   <div>
                     <p style={{ marginTop: 0 }}>
-                      Taken over by <strong>{detail?.case.takenOverBy}</strong>
+                      {spendPause.active ? (
+                        <>
+                          Paused for spend-cap approval
+                          {detail?.case.takenOverBy ? (
+                            <>
+                              {" "}
+                              · actor <strong>{detail.case.takenOverBy}</strong>
+                            </>
+                          ) : null}
+                        </>
+                      ) : (
+                        <>
+                          Taken over by{" "}
+                          <strong>{detail?.case.takenOverBy}</strong>
+                        </>
+                      )}
                     </p>
                     <div className="field">
                       <label htmlFor="human-msg">Reply as human</label>
@@ -255,19 +393,23 @@ export function LiveScreen({
                       />
                     </div>
                     <button
-                      className="btn-primary"
+                      className="btn-secondary"
                       disabled={pending || !humanBody.trim()}
                       onClick={sendHuman}
                     >
                       Send as human
                     </button>
                     <button
-                      className="btn-secondary"
+                      className={
+                        spendPause.active ? "btn-primary" : "btn-secondary"
+                      }
                       style={{ marginLeft: "0.5rem" }}
                       disabled={pending}
                       onClick={doRelease}
                     >
-                      Release to AI
+                      {spendPause.active
+                        ? "Release spend-cap pause"
+                        : "Release to AI"}
                     </button>
                   </div>
                 )}
@@ -280,19 +422,28 @@ export function LiveScreen({
               </div>
               <div
                 className="status-dot"
-                data-tone={paused ? "warn" : "ok"}
+                data-tone={
+                  paused ? (spendPause.active ? "danger" : "warn") : "ok"
+                }
                 style={{ marginBottom: "0.85rem" }}
               >
                 {statusLine}
               </div>
               <div className="quiet" style={{ marginBottom: "0.5rem" }}>
                 Outbound tools {paused ? "paused" : "allowed"} · grounded-only
+                {spendPause.active ? " · spend-cap HITL" : ""}
               </div>
               <ul className="activity-list">
                 {activity.map((e, i) => (
                   <li
                     key={`${e.type}-${i}`}
                     data-active={highlight === e.type}
+                    data-spend={
+                      e.payload?.reason === "spend_cap" ||
+                      e.payload?.reason === "spend_cap_resolved"
+                        ? "true"
+                        : undefined
+                    }
                     onClick={() => {
                       setHighlight(e.type);
                       onOpenAudit(caseId, e.type);
@@ -303,6 +454,12 @@ export function LiveScreen({
                     {e.statusLine ?? e.type}
                     {e.payload && "hits" in e.payload
                       ? ` · hits=${String(e.payload.hits)}`
+                      : ""}
+                    {e.payload &&
+                    e.type === "agent.paused" &&
+                    typeof e.payload.estimatedSpendAud === "number" &&
+                    typeof e.payload.spendCapAud === "number"
+                      ? ` · ${formatAud(e.payload.estimatedSpendAud)} / cap ${formatAud(e.payload.spendCapAud)}`
                       : ""}
                   </li>
                 ))}
