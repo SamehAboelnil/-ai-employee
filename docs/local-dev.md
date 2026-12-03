@@ -286,14 +286,20 @@ pnpm smoke
 
 Uses `LLM_MODE=mock`, `KB_MODE=fixture`, and `OUTBOX_MODE=memory` by default. With Compose `DATABASE_URL` set, Case/audit land in Postgres; CI omits Docker and uses the in-memory fallback.
 
-## Grounding eval (golden set, no AWS)
+## Evals (golden sets, no AWS)
 
-Offline cite-or-refuse checks against the fixture handbook + mock LLM (no API process):
+Offline gates — fixture/mock only (no API process, Bedrock, or PropertyMe):
 
 ```bash
+# Full CI gate (grounding then Property pack workflows)
 pnpm --filter @ai-employee/foundation-agent... build
+pnpm --filter @ai-employee/pack-property-office... build
 pnpm eval
 # or: make eval
+
+# Suites alone
+pnpm eval:grounding    # Foundation cite-or-refuse (no Property/PMS)
+pnpm eval:property     # enquiry / spend-gate / hardship-stop (MockPms + mock LLM)
 ```
 
 Full details: **[docs/evals.md](./evals.md)**.
@@ -461,7 +467,9 @@ Restart API, then Hire/KB Sync with your real Drive `folderId` (optional `fileId
 | `make proto` | Migrate + seed/sanity handbook |
 | `make dev-api` / `dev-worker` / `dev-portal` | Dev servers (:3001 / :3002 / :3000) |
 | `make smoke` | Happy-path smoke without AWS |
-| `make eval` | Golden grounding set (fixture KB + mock LLM) |
+| `make eval` | Grounding + Property pack workflow goldens (mock; no AWS) |
+| `make eval-grounding` | Foundation cite-or-refuse golden set |
+| `make eval-property` | Property Office pack workflow golden set |
 | `make test` / `typecheck` / `check-forbidden` | CI-equivalent checks |
 
 ## Outbox + worker

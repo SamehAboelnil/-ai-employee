@@ -111,6 +111,18 @@ const tools = createPropertyOfficeToolHandlers(pms, {
 await tools.enquiry_intake!({ officeId: "office-1", subject: "Hi", body: "Hours?" });
 ```
 
+## Workflow evals (CI)
+
+Parallel to Foundation grounding evals — does **not** replace them:
+
+```bash
+pnpm eval:property
+# or: make eval-property
+# root `pnpm eval` / CI runs grounding then this suite
+```
+
+Golden set: [`evals/property-office`](../../evals/property-office) — enquiry / maintenance spend-gate / arrears hardship-stop via `MockPmsConnector` + mock LLM (no PropertyMe/Bedrock).
+
 ## Isolation
 
 Property / PMS / maintenance / arrears types stay in this pack. `pnpm check:forbidden` bans those terms under `packages/foundation-*` and apps.

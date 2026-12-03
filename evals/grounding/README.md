@@ -1,6 +1,7 @@
 # Grounding evals
 
-Golden handbook Q&A for **cite-or-refuse**. No Property/PMS fixtures.
+Golden handbook Q&A for **cite-or-refuse**. No Property/PMS fixtures.  
+Property pack workflow evals are parallel under [`../property-office`](../property-office).
 
 | File | Purpose |
 | --- | --- |
@@ -13,8 +14,8 @@ Golden handbook Q&A for **cite-or-refuse**. No Property/PMS fixtures.
 ```bash
 pnpm install
 pnpm --filter @ai-employee/foundation-agent... build
-pnpm eval
-# or: make eval
+pnpm eval:grounding
+# full CI gate (grounding + Property pack): pnpm eval  |  make eval
 ```
 
 No Docker, Bedrock, or API process required. Exit code `0` = all cases pass.

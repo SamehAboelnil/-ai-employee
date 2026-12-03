@@ -1,4 +1,4 @@
-.PHONY: help up down install build migrate proto eval test typecheck lint check-forbidden smoke seed \
+.PHONY: help up down install build migrate proto eval eval-grounding eval-property test typecheck lint check-forbidden smoke seed \
 	dev-api dev-worker dev-portal
 
 help:
@@ -18,7 +18,9 @@ help:
 	@echo ""
 	@echo "Checks"
 	@echo "  make smoke           Happy-path smoke (mock LLM; no AWS)"
-	@echo "  make eval            Golden grounding set"
+	@echo "  make eval            Grounding + Property pack workflow goldens"
+	@echo "  make eval-grounding  Foundation cite-or-refuse golden set"
+	@echo "  make eval-property   Property Office pack workflow golden set"
 	@echo "  make test / typecheck / lint / check-forbidden"
 	@echo ""
 	@echo "Full walkthrough: docs/local-dev.md"
@@ -55,9 +57,16 @@ dev-portal:
 smoke:
 	pnpm smoke
 
-eval:
+eval-grounding:
 	pnpm --filter @ai-employee/foundation-agent... build
-	pnpm eval
+	pnpm eval:grounding
+
+eval-property:
+	pnpm --filter @ai-employee/pack-property-office... build
+	pnpm --filter @ai-employee/packs-boot... build
+	pnpm eval:property
+
+eval: eval-grounding eval-property
 
 test:
 	pnpm test

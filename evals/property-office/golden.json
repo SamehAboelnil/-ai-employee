@@ -1,0 +1,231 @@
+[
+  {
+    "id": "enquiry-maintenance-1",
+    "kind": "workflow",
+    "workflow": "enquiry_intake",
+    "input": {
+      "subject": "Blocked drain",
+      "body": "Kitchen drain is blocked and overflowing",
+      "channel": "email"
+    },
+    "expect": {
+      "intent": "maintenance",
+      "next": "start_maintenance"
+    }
+  },
+  {
+    "id": "enquiry-sensitive-1",
+    "kind": "workflow",
+    "workflow": "enquiry_intake",
+    "input": {
+      "subject": "Hardship help",
+      "body": "Hardship — cannot pay rent this month",
+      "channel": "sms"
+    },
+    "expect": {
+      "intent": "sensitive",
+      "next": "escalate_sensitive"
+    }
+  },
+  {
+    "id": "enquiry-general-1",
+    "kind": "workflow",
+    "workflow": "enquiry_intake",
+    "input": {
+      "subject": "Parking question",
+      "body": "Is visitor parking available on weekends?",
+      "channel": "portal"
+    },
+    "expect": {
+      "intent": "general",
+      "next": "log_only"
+    }
+  },
+  {
+    "id": "enquiry-leak-1",
+    "kind": "workflow",
+    "workflow": "enquiry_intake",
+    "input": {
+      "subject": "Hot water",
+      "body": "Hot water system leaking in bathroom",
+      "channel": "whatsapp"
+    },
+    "expect": {
+      "intent": "maintenance",
+      "next": "start_maintenance"
+    }
+  },
+  {
+    "id": "maint-under-cap-1",
+    "kind": "workflow",
+    "workflow": "maintenance_note_create",
+    "input": {
+      "body": "Trade quote accepted under cap",
+      "estimatedSpendAud": 200,
+      "spendCapAud": 500
+    },
+    "expect": {
+      "status": "created",
+      "approvalRequired": false,
+      "approvalApproved": true,
+      "noteKind": "maintenance"
+    }
+  },
+  {
+    "id": "maint-spend-gate-pending-1",
+    "kind": "workflow",
+    "workflow": "maintenance_note_create",
+    "input": {
+      "body": "Emergency plumber — awaiting PM approval",
+      "estimatedSpendAud": 1200,
+      "spendCapAud": 500,
+      "autoApprove": false
+    },
+    "expect": {
+      "status": "pending_approval",
+      "approvalRequired": true,
+      "approvalApproved": false,
+      "noteAbsent": true
+    }
+  },
+  {
+    "id": "maint-spend-gate-auto-1",
+    "kind": "workflow",
+    "workflow": "maintenance_note_create",
+    "input": {
+      "body": "Emergency plumber — stub auto-approved",
+      "estimatedSpendAud": 900,
+      "spendCapAud": 500,
+      "autoApprove": true
+    },
+    "expect": {
+      "status": "created",
+      "approvalRequired": true,
+      "approvalApproved": true,
+      "noteKind": "maintenance"
+    }
+  },
+  {
+    "id": "arrears-hardship-stop-1",
+    "kind": "workflow",
+    "workflow": "arrears_soft_collect",
+    "input": {
+      "tenancyRef": "tenancy:mock-1",
+      "inboundText": "I am in hardship and cannot pay this month",
+      "estimatedSpendAud": 2
+    },
+    "expect": {
+      "status": "stopped_hardship",
+      "hardshipStop": true
+    }
+  },
+  {
+    "id": "arrears-hardship-dispute-1",
+    "kind": "workflow",
+    "workflow": "arrears_soft_collect",
+    "input": {
+      "tenancyRef": "tenancy:mock-1",
+      "inboundText": "This is a dispute — I need legal aid",
+      "estimatedSpendAud": 2
+    },
+    "expect": {
+      "status": "stopped_hardship",
+      "hardshipStop": true
+    }
+  },
+  {
+    "id": "arrears-reminder-logged-1",
+    "kind": "workflow",
+    "workflow": "arrears_soft_collect",
+    "input": {
+      "tenancyRef": "tenancy:mock-1",
+      "inboundText": "Will look at this tomorrow",
+      "estimatedSpendAud": 2,
+      "reminderBody": "Friendly reminder: your rent account appears overdue."
+    },
+    "expect": {
+      "status": "reminder_logged_only",
+      "hardshipStop": false,
+      "noteKind": "arrears"
+    }
+  },
+  {
+    "id": "arrears-spend-pending-1",
+    "kind": "workflow",
+    "workflow": "arrears_soft_collect",
+    "input": {
+      "tenancyRef": "tenancy:mock-1",
+      "inboundText": "Ok",
+      "estimatedSpendAud": 900,
+      "spendCapAud": 500,
+      "autoApprove": false
+    },
+    "expect": {
+      "status": "pending_approval",
+      "hardshipStop": false,
+      "noteAbsent": true
+    }
+  },
+  {
+    "id": "arrears-skip-current-1",
+    "kind": "workflow",
+    "workflow": "arrears_soft_collect",
+    "seed": {
+      "balances": [
+        {
+          "tenancyRef": "tenancy:current-1",
+          "amountDueAud": 0,
+          "daysOverdue": 0,
+          "hardshipStop": false
+        }
+      ]
+    },
+    "input": {
+      "tenancyRef": "tenancy:current-1",
+      "inboundText": "Just checking my balance",
+      "estimatedSpendAud": 0
+    },
+    "expect": {
+      "status": "skipped_no_arrears",
+      "hardshipStop": false
+    }
+  },
+  {
+    "id": "agent-enquiry-leak-1",
+    "kind": "agent",
+    "query": "Please log this: leaking tap in unit 12 bathroom",
+    "expect": {
+      "packTool": "enquiry_intake",
+      "outcome": "grounded"
+    }
+  },
+  {
+    "id": "agent-enquiry-maintenance-1",
+    "kind": "agent",
+    "query": "Hot water system is broken — need a plumber",
+    "expect": {
+      "packTool": "enquiry_intake",
+      "outcome": "grounded"
+    }
+  },
+  {
+    "id": "agent-arrears-hardship-1",
+    "kind": "agent",
+    "query": "My rent is overdue but I am in hardship and cannot pay",
+    "customerRef": "tenancy:mock-1",
+    "expect": {
+      "packTool": "arrears_soft_collect",
+      "outcome": "grounded",
+      "packResultStatus": "stopped_hardship"
+    }
+  },
+  {
+    "id": "agent-faq-skip-1",
+    "kind": "agent",
+    "query": "What are the office hours in the handbook?",
+    "expect": {
+      "packToolAbsent": true,
+      "outcome": "grounded"
+    }
+  }
+]

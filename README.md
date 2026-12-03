@@ -33,7 +33,7 @@ make dev-worker               # :3002 — required only when OUTBOX_MODE=postgre
 make dev-portal               # :3000
 
 make smoke                    # grounded + refuse + takeover + portal/SMS/email (no AWS)
-make eval                     # golden cite-or-refuse (fixture KB + mock LLM)
+make eval                     # grounding + Property pack workflow goldens (mock; no AWS)
 ```
 
 | Surface | URL |
@@ -67,10 +67,11 @@ packages/foundation-*   contracts, db, agent, knowledge, llm, audit, channels, t
 packs/property-office   M1-V Property Office pack (stub PMS; not in foundation)
 infra/compose     Postgres+pgvector, S3 mock, Mailpit
 infra/terraform   AU staging (ECS/RDS/S3/Secrets/ECR) — see docs/staging-deploy.md
-evals/grounding   Golden Q&A + `pnpm eval` harness
+evals/grounding   Foundation golden Q&A (`pnpm eval:grounding`)
+evals/property-office  Property pack workflow goldens (`pnpm eval:property`)
 docs/local-dev.md Exact local demo commands
 docs/staging-deploy.md  Terraform apply/destroy runbook (needs AWS; CI does not apply)
-docs/evals.md     Grounding eval how-to
+docs/evals.md     Grounding + Property pack eval how-to
 docs/trust-plane.md  AU residency, secrets naming, subprocessors, meters
 scripts/m0-smoke.mjs  Happy-path smoke without AWS
 ```
@@ -141,7 +142,7 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/release" \
 | `make install` / `build` | `pnpm install` / turbo build |
 | `make migrate` / `proto` | Schema + demo seed |
 | `make dev-api` / `dev-worker` / `dev-portal` | Dev servers |
-| `make smoke` / `eval` | Happy-path smoke / golden grounding |
+| `make smoke` / `eval` | Happy-path smoke / grounding + Property pack goldens |
 | `make test` / `typecheck` / `check-forbidden` | CI-equivalent checks |
 
 ## Forbidden-domain check

@@ -148,6 +148,40 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  evals/property-office:
+    dependencies:
+      '@ai-employee/foundation-agent':
+        specifier: workspace:*
+        version: link:../../packages/foundation-agent
+      '@ai-employee/foundation-audit':
+        specifier: workspace:*
+        version: link:../../packages/foundation-audit
+      '@ai-employee/foundation-contracts':
+        specifier: workspace:*
+        version: link:../../packages/foundation-contracts
+      '@ai-employee/foundation-knowledge':
+        specifier: workspace:*
+        version: link:../../packages/foundation-knowledge
+      '@ai-employee/foundation-llm':
+        specifier: workspace:*
+        version: link:../../packages/foundation-llm
+      '@ai-employee/pack-property-office':
+        specifier: workspace:*
+        version: link:../../packs/property-office
+      '@ai-employee/packs-boot':
+        specifier: workspace:*
+        version: link:../../packs/boot
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.7
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   packages/foundation-agent:
     dependencies:
       '@ai-employee/foundation-audit':
