@@ -2,13 +2,15 @@ import { getPack } from "@ai-employee/foundation-contracts";
 import {
   PROPERTY_OFFICE_PACK_ID,
   createFoundationHitlBridge,
-  createOfficeScopedMockPms,
+  createPmsConnector,
   createPropertyOfficeToolHandlers,
+  resolvePmsMode,
   type CreateFoundationHitlBridgeOptions,
   type FoundationHitlBridge,
   type FoundationToolInvoker,
-  type MockPmsConnector,
   type PackToolHandler,
+  type PmsConnector,
+  type PmsMode,
 } from "@ai-employee/pack-property-office";
 
 export type PackToolHandlers = Record<string, PackToolHandler>;
@@ -29,14 +31,20 @@ export type ResolvePackToolHandlersOptions = {
   hitlSinks?: PackHitlSinks;
 };
 
-/** Per-office mock SOR instances — local/CI only; live vendor TBD. */
-const mockPmsByOffice = new Map<string, MockPmsConnector>();
+/** Per-office PMS instances keyed by mode — default mock for local/CI. */
+const pmsByOffice = new Map<string, PmsConnector>();
 
-function mockPmsForOffice(officeId: string): MockPmsConnector {
-  let pms = mockPmsByOffice.get(officeId);
+function pmsCacheKey(officeId: string, mode: PmsMode): string {
+  return `${mode}:${officeId}`;
+}
+
+function pmsForOffice(officeId: string): PmsConnector {
+  const mode = resolvePmsMode();
+  const key = pmsCacheKey(officeId, mode);
+  let pms = pmsByOffice.get(key);
   if (!pms) {
-    pms = createOfficeScopedMockPms(officeId);
-    mockPmsByOffice.set(officeId, pms);
+    pms = createPmsConnector({ officeId, mode });
+    pmsByOffice.set(key, pms);
   }
   return pms;
 }
@@ -65,7 +73,7 @@ export function resolvePackToolHandlers(
   if (!pack?.enabled) return null;
 
   if (packId === PROPERTY_OFFICE_PACK_ID) {
-    const pms = mockPmsForOffice(options.officeId);
+    const pms = pmsForOffice(options.officeId);
     return createPropertyOfficeToolHandlers(pms, {
       foundationTools: options.foundationTools,
       hitl: resolveHitlBridge(options),
@@ -91,7 +99,7 @@ export async function loadPackToolHandlers(args: {
   });
 }
 
-/** Test helper — clear per-office mock SOR state. */
+/** Test helper — clear per-office PMS state. */
 export function resetPackRuntimeState(): void {
-  mockPmsByOffice.clear();
+  pmsByOffice.clear();
 }

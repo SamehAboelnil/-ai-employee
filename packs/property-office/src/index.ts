@@ -25,6 +25,24 @@ export {
   createStubPmsConnector,
 } from "./pms/stub.js";
 export {
+  createPmsConnector,
+  resolvePmsMode,
+  type CreatePmsConnectorOptions,
+  type PmsMode,
+} from "./pms/resolve.js";
+export {
+  PropertyMePmsConnector,
+  createPropertyMePmsConnector,
+  createFixturePropertyMeClient,
+  createLivePropertyMeClient,
+  resolvePropertyMeCredentials,
+  DEFAULT_PROPERTYME_FIXTURE,
+  type PropertyMeApiClient,
+  type PropertyMeConnectorOptions,
+  type PropertyMeCredentials,
+  type PropertyMeFixtureSeed,
+} from "./pms/propertyme/index.js";
+export {
   PROPERTY_OFFICE_TOOL_SPECS,
   createPropertyOfficeToolHandlers,
   type PackToolHandler,

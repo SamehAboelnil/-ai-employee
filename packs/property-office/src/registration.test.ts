@@ -40,12 +40,16 @@ describe("property-office pack registration", () => {
     const pms = packs[0]?.systemClients?.pms as
       | {
           kind?: string;
+          vendor?: string;
+          modes?: string[];
           vendorCandidates?: string[];
           workflows?: string[];
           operations?: string[];
         }
       | undefined;
     assert.equal(pms?.kind, "mock");
+    assert.equal(pms?.vendor, "propertyme");
+    assert.deepEqual(pms?.modes, ["mock", "fixture", "propertyme"]);
     assert.deepEqual(pms?.vendorCandidates, ["propertyme", "console-cloud"]);
     assert.ok(pms?.operations?.includes("readBalance"));
     assert.ok(pms?.operations?.includes("setHardshipStop"));
