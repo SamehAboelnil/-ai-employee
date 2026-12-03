@@ -3,6 +3,7 @@ import type { PmsConnector } from "./connector.js";
 import type {
   CreatePmsEnquiryInput,
   CreatePmsNoteInput,
+  PmsBalance,
   PmsEnquiry,
   PmsNote,
 } from "./types.js";
@@ -22,8 +23,23 @@ const DEFAULT_ENQUIRY: PmsEnquiry = {
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
+const DEFAULT_BALANCE: PmsBalance = {
+  tenancyRef: "tenancy:mock-1",
+  officeId: DEFAULT_OFFICE_ID,
+  amountDueAud: 850,
+  daysOverdue: 14,
+  currency: "AUD",
+  asOf: "2026-01-01T00:00:00.000Z",
+  hardshipStop: false,
+  customerRef: "tenant:mock-1",
+  contactChannel: "sms",
+  contactTo: "+61400000001",
+  enquiryId: "enq_mock_1",
+};
+
 export type MockPmsSeed = {
   enquiries?: PmsEnquiry[];
+  balances?: PmsBalance[];
 };
 
 /**
@@ -33,6 +49,7 @@ export type MockPmsSeed = {
 export class MockPmsConnector implements PmsConnector {
   private enquiries = new Map<string, PmsEnquiry>();
   private notes: PmsNote[] = [];
+  private balances = new Map<string, PmsBalance>();
   private enquiryByDedupe = new Map<string, string>();
   private noteByDedupe = new Map<string, string>();
 
@@ -40,6 +57,10 @@ export class MockPmsConnector implements PmsConnector {
     const initial = seed.enquiries ?? [DEFAULT_ENQUIRY];
     for (const enquiry of initial) {
       this.enquiries.set(enquiry.id, { ...enquiry });
+    }
+    const balanceSeed = seed.balances ?? [DEFAULT_BALANCE];
+    for (const balance of balanceSeed) {
+      this.balances.set(balance.tenancyRef, { ...balance });
     }
   }
 
@@ -110,6 +131,28 @@ export class MockPmsConnector implements PmsConnector {
     return { ...note };
   }
 
+  async readBalance(tenancyRef: string): Promise<PmsBalance | null> {
+    const row = this.balances.get(tenancyRef);
+    return row ? { ...row } : null;
+  }
+
+  async setHardshipStop(
+    tenancyRef: string,
+    stopped: boolean,
+  ): Promise<PmsBalance> {
+    const existing = this.balances.get(tenancyRef);
+    if (!existing) {
+      throw new Error(`PMS mock: unknown tenancy ${tenancyRef}`);
+    }
+    const next: PmsBalance = {
+      ...existing,
+      hardshipStop: stopped,
+      asOf: new Date().toISOString(),
+    };
+    this.balances.set(tenancyRef, next);
+    return { ...next };
+  }
+
   /** Test helper */
   listEnquiries(): PmsEnquiry[] {
     return [...this.enquiries.values()].map((e) => ({ ...e }));
@@ -118,6 +161,16 @@ export class MockPmsConnector implements PmsConnector {
   /** Test helper */
   listNotes(): PmsNote[] {
     return this.notes.map((n) => ({ ...n }));
+  }
+
+  /** Test helper */
+  listBalances(): PmsBalance[] {
+    return [...this.balances.values()].map((b) => ({ ...b }));
+  }
+
+  /** Test helper — seed or replace a balance row. */
+  upsertBalance(balance: PmsBalance): void {
+    this.balances.set(balance.tenancyRef, { ...balance });
   }
 }
 

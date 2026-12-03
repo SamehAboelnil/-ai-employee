@@ -31,24 +31,30 @@ describe("property-office pack registration", () => {
     assert.ok(
       packs[0]?.tools?.some((t) => t.name === "maintenance_note_create"),
     );
+    assert.ok(packs[0]?.tools?.some((t) => t.name === "arrears_soft_collect"));
     assert.ok(packs[0]?.tools?.some((t) => t.name === "pms_read_enquiry"));
+    assert.ok(packs[0]?.tools?.some((t) => t.name === "pms_read_balance"));
     assert.ok(packs[0]?.tools?.some((t) => t.name === "pms_create_note"));
     const pms = packs[0]?.systemClients?.pms as
       | {
           kind?: string;
           vendorCandidates?: string[];
           workflows?: string[];
+          operations?: string[];
         }
       | undefined;
     assert.equal(pms?.kind, "mock");
     assert.deepEqual(pms?.vendorCandidates, ["propertyme", "console-cloud"]);
+    assert.ok(pms?.operations?.includes("readBalance"));
+    assert.ok(pms?.operations?.includes("setHardshipStop"));
     assert.deepEqual(pms?.workflows, [
       "enquiry_intake",
       "maintenance_note_create",
+      "arrears_soft_collect",
     ]);
   });
 
-  it("mock PMS can create enquiry, read, and create note", async () => {
+  it("mock PMS can create enquiry, read, create note, and read balance", async () => {
     const pms = new MockPmsConnector({ enquiries: [] });
     const created = await pms.createEnquiry({
       officeId: "office-1",
@@ -80,9 +86,13 @@ describe("property-office pack registration", () => {
       dedupeKey: "enq-1",
     });
     assert.equal(again.id, created.id);
+
+    const balance = await pms.readBalance("tenancy:missing");
+    assert.equal(balance, null);
   });
 
-  it("tool handlers invoke enquiry and maintenance workflows", async () => {
+  it("tool handlers invoke enquiry, maintenance, and arrears workflows", async () => {
+    const officeId = "00000000-0000-4000-8000-000000000001";
     const pms = new MockPmsConnector({ enquiries: [] });
     const tools = createPropertyOfficeToolHandlers(pms);
 
@@ -110,5 +120,33 @@ describe("property-office pack registration", () => {
     })) as { status: string; note: { kind?: string } | null };
     assert.equal(maint.status, "created");
     assert.equal(maint.note?.kind, "maintenance");
+
+    pms.upsertBalance({
+      tenancyRef: "tenancy:tool-1",
+      officeId,
+      amountDueAud: 400,
+      daysOverdue: 7,
+      currency: "AUD",
+      asOf: "2026-01-01T00:00:00.000Z",
+      hardshipStop: false,
+      contactChannel: "sms",
+      enquiryId: intake.enquiry.id,
+    });
+
+    const arrears = (await tools.arrears_soft_collect!({
+      tenancyRef: "tenancy:tool-1",
+      officeId,
+      reminderBody: "Soft reminder from tool handler",
+      estimatedSpendAud: 1,
+      dedupeKey: "tool-arrears-1",
+    })) as { status: string; note: { kind?: string } | null };
+    assert.equal(arrears.status, "reminder_logged_only");
+    assert.equal(arrears.note?.kind, "arrears");
+
+    const readBal = await tools.pms_read_balance!({
+      tenancyRef: "tenancy:tool-1",
+    });
+    assert.ok(readBal);
+    assert.equal((readBal as { amountDueAud: number }).amountDueAud, 400);
   });
 });

@@ -5,19 +5,21 @@ Vertical pack for the Property Office employee. Lives under `packs/` — **not**
 ## What this ships now
 
 - `PackRegistration` via `registerPropertyOfficePack()`
-- Vendor-neutral `PmsConnector` with in-memory **`MockPmsConnector`** (`createEnquiry` / `readEnquiry` / `createNote`)
+- Vendor-neutral `PmsConnector` with in-memory **`MockPmsConnector`** (`createEnquiry` / `readEnquiry` / `createNote` / `readBalance` / `setHardshipStop`)
 - Pack tools + workflows:
   - **`enquiry_intake`** — classify intent → log enquiry in PMS
   - **`maintenance_note_create`** — spend-cap HITL stub → create maintenance note
+  - **`arrears_soft_collect`** — mock balance read → hardship stop → HITL spend stub → optional Foundation `send_channel` enqueue → PMS touch note
 - Pack-local HITL approval stub (`resolveSpendApproval`) — not wired to Foundation takeover yet
-- Tests for registration, mock PMS, and both workflows
+- Optional Foundation ToolBus invoker for outbound (`send_channel` / `escalate_human` / `create_internal_task`) when the host provides one
+- Tests for registration, mock PMS, and all three workflows
 
 ## Not yet
 
 - Live PMS OAuth/API (**PropertyMe vs Console Cloud — TBD**, see Project assumptions)
 - Wiring into `apps/api` / portal hire flow
-- Arrears workflows / hardship stop
 - Real HITL UI / Foundation `hitl.takeover` bridge for spend approval
+- Legal notices / hard collection (soft reminders only)
 
 ## Usage (local)
 
@@ -28,6 +30,7 @@ import {
   createPropertyOfficeToolHandlers,
   runEnquiryIntake,
   runMaintenanceNoteCreate,
+  runArrearsSoftCollect,
 } from "@ai-employee/pack-property-office";
 import { loadPacks } from "@ai-employee/foundation-contracts";
 
@@ -46,10 +49,17 @@ const note = await runMaintenanceNoteCreate(pms, {
   estimatedSpendAud: 150,
 });
 
-const tools = createPropertyOfficeToolHandlers(pms);
+const arrears = await runArrearsSoftCollect(pms, {
+  tenancyRef: "tenancy:mock-1",
+  officeId: "00000000-0000-4000-8000-000000000001",
+  reminderBody: "Friendly rent reminder",
+  estimatedSpendAud: 2,
+});
+
+const tools = createPropertyOfficeToolHandlers(pms /*, { foundationTools } */);
 await tools.enquiry_intake!({ officeId: "office-1", subject: "Hi", body: "Hours?" });
 ```
 
 ## Isolation
 
-Property / PMS / maintenance types stay in this pack. `pnpm check:forbidden` bans those terms under `packages/foundation-*` and apps.
+Property / PMS / maintenance / arrears types stay in this pack. `pnpm check:forbidden` bans those terms under `packages/foundation-*` and apps.
