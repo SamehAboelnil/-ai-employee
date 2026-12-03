@@ -81,7 +81,17 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -d '{"message":"What is the CEO sandwich preference xyzzy?"}'
 ```
 
-`LLM_MODE=mock` by default — Bedrock stays behind `LlmGateway` for staging.
+### LLM / Agent
+
+| Env | Default | Notes |
+| --- | --- | --- |
+| `LLM_MODE` | `mock` | `mock` · `bedrock` · `anthropic` |
+| `LLM_ALLOW_NON_AU_FALLBACK` | `false` | Required for `anthropic` (non-AU); off by lock |
+| `BEDROCK_*` / `AWS_REGION` | `ap-southeast-2` | Claude Sonnet-class + Titan embed IDs (spike-pin) |
+| `AGENT_MAX_TOOL_CALLS` | `6` | ToolBus budget / turn |
+| `AGENT_EMPTY_RETRIEVE_POLICY` | `refuse` | Or `escalate` |
+
+`pnpm --filter @ai-employee/foundation-llm test` and `…/foundation-agent test` cover factory, ToolBus (five tools), cite-or-refuse, HITL pause, budgets.
 
 ## Forbidden-domain check
 

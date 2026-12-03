@@ -10,6 +10,52 @@ export const FoundationToolSchema = z.enum([
 ]);
 export type FoundationTool = z.infer<typeof FoundationToolSchema>;
 
+/** Zod-validated ToolBus inputs — no raw provider HTTP from prompts. */
+export const SearchKbInputSchema = z.object({
+  officeId: z.string().uuid(),
+  query: z.string().min(1),
+  k: z.number().int().positive().max(20).optional().default(3),
+});
+export type SearchKbInput = z.infer<typeof SearchKbInputSchema>;
+
+export const GetChunkInputSchema = z.object({
+  officeId: z.string().uuid(),
+  chunkId: z.string().min(1),
+});
+export type GetChunkInput = z.infer<typeof GetChunkInputSchema>;
+
+export const SendChannelInputSchema = z.object({
+  officeId: z.string().uuid(),
+  caseId: z.string().uuid(),
+  body: z.string().min(1),
+  channel: z.enum(["whatsapp", "sms", "email", "portal"]).optional(),
+});
+export type SendChannelInput = z.infer<typeof SendChannelInputSchema>;
+
+export const EscalateHumanInputSchema = z.object({
+  officeId: z.string().uuid(),
+  caseId: z.string().uuid(),
+  reason: z.string().min(1).optional(),
+});
+export type EscalateHumanInput = z.infer<typeof EscalateHumanInputSchema>;
+
+export const CreateInternalTaskInputSchema = z.object({
+  officeId: z.string().uuid(),
+  caseId: z.string().uuid().optional(),
+  title: z.string().min(1),
+});
+export type CreateInternalTaskInput = z.infer<
+  typeof CreateInternalTaskInputSchema
+>;
+
+export const ToolInputSchemas = {
+  search_kb: SearchKbInputSchema,
+  get_chunk: GetChunkInputSchema,
+  send_channel: SendChannelInputSchema,
+  escalate_human: EscalateHumanInputSchema,
+  create_internal_task: CreateInternalTaskInputSchema,
+} as const;
+
 export const ToolSpecSchema = z.object({
   name: FoundationToolSchema,
   description: z.string(),
