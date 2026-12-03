@@ -1,0 +1,152 @@
+# Local development (Foundation M0)
+
+Proven path on a laptop with **Docker Compose**, **mock Bedrock**, and **fixture handbook KB**. No AWS required.
+
+## Prerequisites
+
+- Node 22+
+- pnpm 9+ (`corepack enable && corepack prepare pnpm@9.15.0 --activate`)
+- Docker Engine + Compose plugin
+
+## Exact commands
+
+```bash
+# 0. Clone & enter
+cd ai-employee   # or this repo root
+
+# 1. Infra — Postgres+pgvector, S3 mock (adobe/s3mock), Mailpit
+docker compose -f infra/compose/docker-compose.yml up -d
+# equivalent: make up
+
+# 2. Env (safe local defaults — fake/stub Bedrock)
+cp .env.example .env
+# Defaults: LLM_MODE=mock, KB_MODE=fixture, KB_STORE=memory, SMS/email stubs
+
+# 3. Install + build workspace packages
+pnpm install
+pnpm build
+
+# 4. Migrate schema (needs Postgres up)
+pnpm migrate
+# equivalent: make migrate
+
+# 5. Seed / sanity-check demo office + handbook KB
+pnpm proto
+# equivalent: make proto
+
+# 6. Run processes (three terminals, or use turbo)
+pnpm --filter @ai-employee/api dev       # :3001
+pnpm --filter @ai-employee/worker dev    # outbox stub
+pnpm --filter @ai-employee/portal dev    # :3000
+# shortcuts: pnpm dev:api | pnpm dev:worker | pnpm dev:portal
+```
+
+| Surface | URL |
+| --- | --- |
+| Portal | http://localhost:3000 |
+| API health | http://localhost:3001/healthz |
+| Mailpit | http://localhost:8025 |
+| S3 mock | http://localhost:9090 (adobe/s3mock; unused by chat path) |
+
+Demo office ID: `11111111-1111-4111-8111-111111111111`  
+Employee: **Alex** (role switcher: Customer · Office Admin · Ops)
+
+## Demo script (portal + curls)
+
+### A. Grounded FAQ with citations
+
+Portal → **Customer** → Chat → ask: `What are your office hours?`  
+Expect grounded reply + citation chips from the handbook.
+
+```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
+  -H 'content-type: application/json' \
+  -d '{"message":"What are your office hours?"}' | jq .
+```
+
+### B. Refuse path
+
+Ask something outside the handbook (portal or curl):
+
+```bash
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
+  -H 'content-type: application/json' \
+  -d '{"message":"What is the CEO sandwich preference xyzzy?"}' | jq .
+```
+
+Expect `outcome: "refused"` (or `escalated` if `AGENT_EMPTY_RETRIEVE_POLICY=escalate`).
+
+### C. One-click takeover → Audit
+
+1. Portal → **Office Admin** or **Ops** → **Live** → open the case → **Take over**
+2. **Audit** → confirm `hitl.takeover` (and prior grounded/refuse events)
+
+```bash
+CASE=<caseId from chat>
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/takeover" \
+  -H 'content-type: application/json' \
+  -d '{"actor":"office-admin"}' | jq .
+curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
+```
+
+### D. SMS / email stubs (second channel; no vendor secrets)
+
+When `WEBHOOK_SECRET` is unset, signatures are skipped (local stub mode).
+
+```bash
+curl -s -X POST "http://localhost:3001/v1/webhooks/twilio" \
+  -H 'content-type: application/json' \
+  -d "{\"MessageSid\":\"SM-local-1\",\"From\":\"+61400000000\",\"Body\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}" | jq .
+
+curl -s -X POST "http://localhost:3001/v1/webhooks/postmark" \
+  -H 'content-type: application/json' \
+  -d "{\"MessageID\":\"pm-local-1\",\"From\":\"maya@example.com\",\"TextBody\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}" | jq .
+```
+
+Outbound SMS/email adapters log stub sends (no Twilio/Postmark/SES calls without secrets).
+
+## Automated smoke (no AWS)
+
+```bash
+# Starts API temporarily, asserts grounded + refuse + takeover audit + SMS stub
+pnpm smoke
+# or: make smoke
+```
+
+Uses `LLM_MODE=mock` and `KB_MODE=fixture` by default.
+
+## What is stubbed locally
+
+| Concern | Local default |
+| --- | --- |
+| LLM | `MockLlmGateway` (`LLM_MODE=mock`) — no Bedrock |
+| Embeddings (ingest) | Deterministic stub (`EMBED_MODE=stub`) |
+| Chat KB | Fixture handbook (`KB_MODE=fixture`) |
+| KB store | In-memory (`KB_STORE=memory`); set `postgres` after migrate for pgvector |
+| SMS | Twilio-shaped webhook + stub send |
+| Email | Postmark-shaped webhook + stub send |
+| WhatsApp | Spike stub only |
+| Auth | Demo role switcher (Clerk/Auth0 later) |
+| Worker | Outbox poll stub (idle) |
+| Case/audit runtime | In-memory writers (schema migrated in Postgres for later) |
+
+## Optional: vector ingest path
+
+```bash
+# .env
+KB_MODE=vector
+KB_STORE=postgres   # after make up && make migrate
+```
+
+Then register/sync upload sources via `/v1/offices/:officeId/knowledge/*` (see root README).
+
+## Makefile targets
+
+| Target | Action |
+| --- | --- |
+| `make up` / `down` | Compose Postgres+pgvector, S3 mock, Mailpit |
+| `make migrate` | Apply SQL migrations |
+| `make proto` | Migrate + seed/sanity handbook |
+| `make smoke` | Happy-path smoke without AWS |
+| `make test` / `typecheck` / `check-forbidden` | CI-equivalent checks |

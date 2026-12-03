@@ -12,7 +12,8 @@
     "test": "echo 'no tests yet'"
   },
   "dependencies": {
-    "@ai-employee/foundation-db": "workspace:*"
+    "@ai-employee/foundation-db": "workspace:*",
+    "dotenv": "^18.0.10"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -1,9 +1,12 @@
+import { config } from "dotenv";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, "../../..");
+config({ path: path.join(repoRoot, ".env") });
 
 async function main() {
   const url =

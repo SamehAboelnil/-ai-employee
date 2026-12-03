@@ -19,3 +19,6 @@ jobs:
       - run: pnpm check:forbidden
       - run: pnpm typecheck
       - run: pnpm build
+      - run: pnpm test
+      # Happy path without Docker/AWS (mock LLM + fixture KB)
+      - run: pnpm smoke

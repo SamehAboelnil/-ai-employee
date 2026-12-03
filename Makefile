@@ -1,4 +1,4 @@
-.PHONY: up down migrate proto eval test typecheck lint check-forbidden
+.PHONY: up down migrate proto eval test typecheck lint check-forbidden smoke seed
 
 up:
 	docker compose -f infra/compose/docker-compose.yml up -d
@@ -11,6 +11,11 @@ migrate:
 
 proto: migrate
 	pnpm proto
+
+seed: proto
+
+smoke:
+	pnpm smoke
 
 eval:
 	@echo "Grounding eval harness — wire golden set in evals/grounding (M0 later)"
