@@ -9,7 +9,8 @@ export const PROPERTY_OFFICE_PACK_ID = "property-office";
 /**
  * PackRegistration for Property Office (M1-V: enquiry + maintenance + arrears).
  * Domain PMS types stay in this pack; Foundation only sees opaque registration.
- * Live vendor (PropertyMe vs Console Cloud) is TBD — mock PMS only for now.
+ * Default runtime remains MockPmsConnector; PropertyMe is the first live SOR
+ * (select via PMS_MODE=fixture|propertyme).
  */
 export function createPropertyOfficePackRegistration(
   options: { enabled?: boolean } = {},
@@ -19,14 +20,17 @@ export function createPropertyOfficePackRegistration(
     name: "Property Office",
     enabled: options.enabled ?? true,
     description:
-      "Enquiry intake, maintenance notes, and soft arrears reminders for a property management office (mock SOR).",
+      "Enquiry intake, maintenance notes, and soft arrears reminders for a property management office (mock SOR; PropertyMe adapter available).",
     defaultJobScope:
       "Handle inbound enquiries, maintenance notes, and soft arrears reminders from the office knowledge base. Log enquiries, refuse when unknown, stop on hardship/dispute, escalate spend over the office cap.",
     tools: PROPERTY_OFFICE_TOOL_SPECS,
     systemClients: {
       pms: {
+        /** Default/CI connector kind — live selection is PMS_MODE env. */
         kind: "mock",
-        /** Candidates for first live SOR — not chosen yet. */
+        modes: ["mock", "fixture", "propertyme"],
+        /** First live SOR target. */
+        vendor: "propertyme",
         vendorCandidates: ["propertyme", "console-cloud"],
         operations: [
           "readEnquiry",

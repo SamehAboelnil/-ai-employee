@@ -5,7 +5,10 @@ Vertical pack for the Property Office employee. Lives under `packs/` — **not**
 ## What this ships now
 
 - `PackRegistration` via `registerPropertyOfficePack()`
-- Vendor-neutral `PmsConnector` with in-memory **`MockPmsConnector`** (`createEnquiry` / `readEnquiry` / `createNote` / `readBalance` / `setHardshipStop`)
+- Vendor-neutral `PmsConnector` with:
+  - in-memory **`MockPmsConnector`** (default / CI via `PMS_MODE=mock`)
+  - **`PropertyMePmsConnector`** behind `PMS_MODE=fixture` (offline) or `PMS_MODE=propertyme` (live HTTP)
+  - operations: `createEnquiry` / `readEnquiry` / `createNote` / `readBalance` / `setHardshipStop`
 - Pack tools + workflows:
   - **`enquiry_intake`** — classify intent → log enquiry in PMS
   - **`maintenance_note_create`** — spend-cap HITL gate → create maintenance note
@@ -28,9 +31,19 @@ audit). Mid-turn, packs-boot `routePackTool` may select enquiry/arrears tools fr
 inbound keywords (handbook FAQ phrasing skipped); GenericAgent invokes the bound
 tool (`pack.tool.routed`). Apps never import this package directly — only packs-boot.
 
+## PMS modes
+
+| `PMS_MODE` | Connector | Network |
+| --- | --- | --- |
+| `mock` (default) | `MockPmsConnector` | none |
+| `fixture` | `PropertyMePmsConnector` + fixture client | none |
+| `propertyme` | `PropertyMePmsConnector` + live HTTP | PropertyMe API |
+
+Live secrets (never commit): `PROPERTYME_CLIENT_ID`, `PROPERTYME_CLIENT_SECRET`, plus `PROPERTYME_REFRESH_TOKEN` or `PROPERTYME_ACCESS_TOKEN`. See repo `.env.example`.
+
 ## Not yet
 
-- Live PMS OAuth/API (**PropertyMe vs Console Cloud — TBD**, see Project assumptions)
+- Confirmed live PropertyMe portfolio smoke (waits on Sameh-supplied OAuth client)
 - Production spend-approval UI beyond Foundation takeover/release + audit
 - Legal notices / hard collection (soft reminders only)
 

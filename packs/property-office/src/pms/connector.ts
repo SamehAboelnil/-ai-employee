@@ -9,7 +9,7 @@ import type {
 /**
  * Vendor-neutral PMS connector for the Property Office pack.
  *
- * First live vendor is TBD (PropertyMe vs Console Cloud) — see assumptions doc.
+ * First live vendor: PropertyMe (see PMS_MODE + assumptions doc).
  * Pack code must talk to this interface only; no vendor SDK types leak upward.
  */
 export interface PmsConnector {

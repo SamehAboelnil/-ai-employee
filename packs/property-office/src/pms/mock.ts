@@ -44,7 +44,8 @@ export type MockPmsSeed = {
 
 /**
  * In-memory mock PMS for local/CI. Implements {@link PmsConnector}.
- * Not PropertyMe or Console Cloud — vendor still TBD.
+ * Default when `PMS_MODE=mock`. For PropertyMe-shaped offline runs use
+ * `PMS_MODE=fixture` → {@link PropertyMePmsConnector}.
  */
 export class MockPmsConnector implements PmsConnector {
   private enquiries = new Map<string, PmsEnquiry>();
