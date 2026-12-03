@@ -131,7 +131,31 @@ for svc in api worker portal; do
 done
 ```
 
-Terraform defaults task images to `${ecr_repo}:latest` (override with `container_image_*` or `container_image_tag` in `staging.tfvars`). **Live push is out of band** — CI never needs AWS or registry credentials.
+Terraform defaults task images to `${ecr_repo}:latest` (override with `container_image_*` or `container_image_tag` in `staging.tfvars`). Manual push stays credential-gated; optional GitHub Actions publish (below) only runs when repo secrets are set.
+
+## Optional GitHub Actions → ECR publish
+
+Workflow: [`.github/workflows/ecr-publish.yml`](../.github/workflows/ecr-publish.yml).
+
+| Behaviour | Detail |
+| --- | --- |
+| Secrets **absent** | Gate job prints a skip message and exits **success** (no-op). Default CI stays green without AWS. |
+| Secrets **present** | Builds `api` / `worker` / `portal` from repo-root Dockerfiles and pushes to ECR in `ap-southeast-2` as `:latest` and `:<12-char-sha>`. |
+| Triggers | `push`/`pull_request` to `main`, plus `workflow_dispatch`. |
+| Never | `terraform plan` / `apply`, and never commits secret values. |
+
+### Required GitHub Actions secrets
+
+Set these under **Settings → Secrets and variables → Actions** (repository secrets). Values are never committed.
+
+| Secret | Required | Purpose |
+| --- | --- | --- |
+| `AWS_ACCESS_KEY_ID` | yes (to publish) | IAM access key for the staging account |
+| `AWS_SECRET_ACCESS_KEY` | yes (to publish) | Matching secret key |
+
+IAM for the publish principal needs at least ECR auth + push on `ai-employee-api` / `ai-employee-worker` / `ai-employee-portal` in `ap-southeast-2` (repos must already exist from a prior `terraform apply`). Region is fixed to **`ap-southeast-2`** in the workflow.
+
+If either secret is empty/missing, the workflow **skips push** and reports success — same “no credentials → no live AWS” rule as local/CI mocks.
 
 ## Apply
 
@@ -228,11 +252,12 @@ Staging intentionally sets RDS `deletion_protection = false` and Secrets Manager
 
 | Path | What runs |
 | --- | --- |
-| GitHub Actions `terraform` job | `fmt -check`, `init -backend=false`, `validate` — **no AWS** |
-| GitHub Actions `docker` job | Dockerfile presence + `hadolint-lite` + api build-smoke — **no AWS / no ECR push** |
-| This runbook | `plan` / `apply` / `destroy` + ECR push — **requires AWS** |
+| GitHub Actions `CI` → `terraform` job | `fmt -check`, `init -backend=false`, `validate` — **no AWS** |
+| GitHub Actions `CI` → `docker` job | Dockerfile presence + `hadolint-lite` + api build-smoke — **no AWS / no ECR push** |
+| GitHub Actions `ECR publish` | Secrets-gated build/push of api/worker/portal — **no-op success** when `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` unset; push only when both are set |
+| This runbook | `plan` / `apply` / `destroy` + manual ECR push — **requires AWS** |
 
-Do not add `terraform plan` / `apply` or ECR push to default CI.
+Do not add `terraform plan` / `apply` to CI. ECR push is allowed only via the secrets-gated `ECR publish` workflow (or this manual runbook).
 
 ## Related
 
