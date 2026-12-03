@@ -103,6 +103,11 @@ variable "api_port" {
   default = 3001
 }
 
+variable "worker_port" {
+  type    = number
+  default = 3002
+}
+
 variable "portal_port" {
   type    = number
   default = 3000

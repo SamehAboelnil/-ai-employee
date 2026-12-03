@@ -66,7 +66,7 @@ apps/portal       Next.js (Hire · KB · Chat · Live · Audit)
 packages/foundation-*   contracts, db, agent, knowledge, llm, audit, channels, trust
 packs/property-office   M1-V Property Office pack (stub PMS; not in foundation)
 infra/compose     Postgres+pgvector, S3 mock, Mailpit
-infra/terraform   AU staging (ECS/RDS/S3/Secrets) — see docs/staging-deploy.md
+infra/terraform   AU staging (ECS/RDS/S3/Secrets/ECR) — see docs/staging-deploy.md
 evals/grounding   Golden Q&A + `pnpm eval` harness
 docs/local-dev.md Exact local demo commands
 docs/staging-deploy.md  Terraform apply/destroy runbook (needs AWS; CI does not apply)

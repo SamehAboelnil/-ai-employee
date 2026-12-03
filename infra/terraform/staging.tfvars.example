@@ -22,21 +22,32 @@ db_allocated_storage_gb = 50
 db_multi_az             = false
 
 # ECS task sizing (Fargate)
-api_cpu             = 512
-api_memory          = 1024
-api_desired_count   = 1
-worker_cpu          = 512
-worker_memory       = 1024
+api_cpu              = 512
+api_memory           = 1024
+api_desired_count    = 1
+worker_cpu           = 512
+worker_memory        = 1024
 worker_desired_count = 1
-portal_cpu          = 512
-portal_memory       = 1024
+portal_cpu           = 512
+portal_memory        = 1024
 portal_desired_count = 1
 
-# Container images — placeholders until ECR publishes real images.
-# Replace ACCOUNT_ID with the AWS account id (12 digits).
-container_image_api    = "public.ecr.aws/docker/library/node:22-bookworm-slim"
-container_image_worker = "public.ecr.aws/docker/library/node:22-bookworm-slim"
-container_image_portal = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+# Container images — defaults resolve to ECR repos created by this stack:
+#   ai-employee-api / ai-employee-worker / ai-employee-portal
+# Tag used when container_image_* overrides are left unset:
+container_image_tag = "latest"
+#
+# Build + push (from repo root; needs AWS creds + docker):
+#   docker build -f apps/api/Dockerfile -t ai-employee-api:local .
+#   docker build -f apps/worker/Dockerfile -t ai-employee-worker:local .
+#   docker build -f apps/portal/Dockerfile -t ai-employee-portal:local .
+#   aws ecr get-login-password --region ap-southeast-2 \
+#     | docker login --username AWS --password-stdin ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com
+#   docker tag ai-employee-api:local ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-api:latest
+#   docker push ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-api:latest
+#   # …repeat for worker + portal
+#
+# Optional: pin a full URI / digest instead of the ECR module default.
 # container_image_api    = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-api:latest"
 # container_image_worker = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-worker:latest"
 # container_image_portal = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-portal:latest"

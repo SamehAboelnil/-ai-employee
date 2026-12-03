@@ -49,3 +49,17 @@ output "ecs_service_names" {
 output "pgvector_note" {
   value = "After RDS is up, run: CREATE EXTENSION IF NOT EXISTS vector;"
 }
+
+output "ecr_repository_urls" {
+  description = "ECR repos for api / worker / portal (push targets)."
+  value       = module.ecr.repository_urls
+}
+
+output "container_images" {
+  description = "Resolved ECS task image URIs (after optional overrides)."
+  value = {
+    api    = local.api_image
+    worker = local.worker_image
+    portal = local.portal_image
+  }
+}

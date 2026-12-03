@@ -10,7 +10,7 @@ import { createWorkerOutbox, tickOutbox } from "./dispatch.js";
  */
 const pollMs = Number(process.env.WORKER_POLL_MS ?? 2000);
 const healthPort = Number(
-  process.env.WORKER_PORT ?? process.env.HEALTH_PORT ?? 3002,
+  process.env.WORKER_PORT ?? process.env.PORT ?? process.env.HEALTH_PORT ?? 3002,
 );
 const startedAt = new Date().toISOString();
 let ticks = 0;

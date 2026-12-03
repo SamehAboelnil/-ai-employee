@@ -17,6 +17,7 @@ Local M0 work still uses Docker Compose — see [local-dev.md](./local-dev.md).
 | Secrets Manager | Placeholder secrets (names below) |
 | IAM | ECS execution + task roles (S3, Secrets, Bedrock invoke) |
 | ECS/Fargate + ALB | Services `api`, `worker`, `portal` |
+| ECR | Repos `ai-employee-api`, `ai-employee-worker`, `ai-employee-portal` |
 
 Pinned tooling: Terraform **1.10.5**, AWS provider **5.84.0**.
 
@@ -29,7 +30,7 @@ The human/CI principal that runs `terraform plan|apply|destroy` needs rights in 
 - **S3** — bucket + encryption / public-access-block
 - **Secrets Manager** — create/update/delete secrets + versions
 - **IAM** — create/attach roles and inline policies for ECS execution + task (pass-role to `ecs-tasks.amazonaws.com`)
-- **ECS / ECR pull** — cluster, task definitions, services; pull from ECR (or public ECR placeholders)
+- **ECS / ECR** — cluster, task definitions, services; create/push/pull private ECR repos (`ai-employee-*`)
 - **ELB** — ALB, target groups, listeners/rules
 - **CloudWatch Logs** — log groups for ECS
 - **Bedrock (account setup)** — model access enabled for the chat + embed IDs below (task role invokes; operator usually enables model access in console once)
@@ -84,14 +85,53 @@ Region: **`ap-southeast-2`**. Enable model access in the Bedrock console for tha
 
 1. AWS account + credentials (`AWS_PROFILE` or env keys) with the IAM above  
 2. Terraform **1.10.5**  
-3. Optional: ECR images for api / worker / portal (defaults are public Node placeholders — services will not serve the real app until images are swapped)
+3. Docker (local image builds) — see build/push below  
+4. Images pushed to the stack’s ECR repos before expecting healthy ECS services (apply creates empty repos; first successful task pull needs a push)
 
 ```bash
 terraform version   # v1.10.5
 aws sts get-caller-identity
+docker version
 ```
 
 If `get-caller-identity` fails, **stop** — do not apply.
+
+## Container images (local build + ECR push)
+
+Dockerfiles live under each app; **build context is the repo root** (pnpm workspace):
+
+| App | Dockerfile | ECR repository |
+| --- | --- | --- |
+| API | `apps/api/Dockerfile` | `ai-employee-api` |
+| Worker | `apps/worker/Dockerfile` | `ai-employee-worker` |
+| Portal | `apps/portal/Dockerfile` | `ai-employee-portal` |
+
+Local build (no AWS required):
+
+```bash
+# from repo root
+docker build -f apps/api/Dockerfile -t ai-employee-api:local .
+docker build -f apps/worker/Dockerfile -t ai-employee-worker:local .
+docker build -f apps/portal/Dockerfile -t ai-employee-portal:local .
+```
+
+Push to staging ECR (needs AWS creds; repos exist after `terraform apply`):
+
+```bash
+REGION=ap-southeast-2
+ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+REGISTRY="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
+
+aws ecr get-login-password --region "$REGION" \
+  | docker login --username AWS --password-stdin "$REGISTRY"
+
+for svc in api worker portal; do
+  docker tag "ai-employee-${svc}:local" "${REGISTRY}/ai-employee-${svc}:latest"
+  docker push "${REGISTRY}/ai-employee-${svc}:latest"
+done
+```
+
+Terraform defaults task images to `${ecr_repo}:latest` (override with `container_image_*` or `container_image_tag` in `staging.tfvars`). **Live push is out of band** — CI never needs AWS or registry credentials.
 
 ## Apply
 
@@ -99,7 +139,7 @@ If `get-caller-identity` fails, **stop** — do not apply.
 cd infra/terraform
 
 cp staging.tfvars.example staging.tfvars
-# Edit staging.tfvars: ECR URIs, optional acm_certificate_arn, sizing.
+# Edit staging.tfvars: optional image tag/URI pins, acm_certificate_arn, sizing.
 
 # Local state (default). For remote state: uncomment backend in versions.tf,
 # copy backend.hcl.example → backend.hcl, then:
@@ -107,7 +147,7 @@ cp staging.tfvars.example staging.tfvars
 terraform init
 
 terraform plan -var-file=staging.tfvars -out=tfplan
-# Review carefully — NAT, RDS, ALB, Fargate are billable.
+# Review carefully — NAT, RDS, ALB, Fargate, ECR are billable.
 
 terraform apply tfplan
 ```
@@ -121,10 +161,16 @@ Equivalent using a gitignored `terraform.tfvars` copy of the example also works 
    CREATE EXTENSION IF NOT EXISTS vector;
    ```
 2. **Secrets** — replace `REPLACE_ME` fields in `ai-employee/shared/app`; set `PUBLIC_WEBHOOK_BASE_URL` to the ALB (or custom DNS) base URL.
-3. **Images** — publish to ECR, set `container_image_*` in `staging.tfvars`, re-apply.
+3. **Images** — build + push to ECR (section above). Force a new ECS deployment if tasks started before the push:
+   ```bash
+   aws ecs update-service --force-new-deployment --region ap-southeast-2 \
+     --cluster "$(terraform output -raw ecs_cluster_name)" \
+     --service "$(terraform output -json ecs_service_names | jq -r '.api')"
+   # repeat for worker + portal
+   ```
 4. **HTTPS** — set `acm_certificate_arn` (Sydney ACM) and re-apply; until then ALB is HTTP `:80` only.
 5. **Bedrock** — confirm model access for the two IDs above in `ap-southeast-2`.
-6. **Migrations** — once real api/worker images run against RDS, run the app migrate path (`pnpm migrate` / image entrypoint) against `DATABASE_URL`.
+6. **Migrations** — once api/worker images run against RDS, run the app migrate path (`pnpm migrate` against `DATABASE_URL`, or a one-shot task using the api image).
 
 Useful outputs:
 
@@ -133,12 +179,14 @@ terraform output alb_dns_name
 terraform output secrets_database_url_name
 terraform output secrets_app_shared_name
 terraform output ecs_service_names
+terraform output ecr_repository_urls
+terraform output container_images
 terraform output pgvector_note
 ```
 
 ## Post-apply smoke
 
-Only after real images + secrets + (optional) Bedrock access. Placeholder Node images will not pass app smoke.
+Only after ECR images + secrets + (optional) Bedrock access. Empty ECR repos will leave tasks failing to pull.
 
 ```bash
 ALB="$(terraform output -raw alb_dns_name)"
@@ -181,13 +229,15 @@ Staging intentionally sets RDS `deletion_protection = false` and Secrets Manager
 | Path | What runs |
 | --- | --- |
 | GitHub Actions `terraform` job | `fmt -check`, `init -backend=false`, `validate` — **no AWS** |
-| This runbook | `plan` / `apply` / `destroy` — **requires AWS** |
+| GitHub Actions `docker` job | Dockerfile presence + `hadolint-lite` + api build-smoke — **no AWS / no ECR push** |
+| This runbook | `plan` / `apply` / `destroy` + ECR push — **requires AWS** |
 
-Do not add `terraform plan` or `apply` to default CI.
+Do not add `terraform plan` / `apply` or ECR push to default CI.
 
 ## Related
 
 - `infra/terraform/README.md` — module layout + short plan notes  
-- `infra/terraform/staging.tfvars.example` — safe placeholders  
+- `infra/terraform/staging.tfvars.example` — safe placeholders + image names  
+- `apps/*/Dockerfile` — buildable images for api / worker / portal  
 - `docs/trust-plane.md` — residency + secret naming  
 - `docs/local-dev.md` — Compose path (no Terraform)

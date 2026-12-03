@@ -94,6 +94,8 @@ resource "aws_ecs_task_definition" "api" {
       ]
       environment = concat(local.common_environment, [
         { name = "PORT", value = tostring(var.api_port) },
+        { name = "API_PORT", value = tostring(var.api_port) },
+        { name = "API_HOST", value = "0.0.0.0" },
       ])
       secrets = [local.database_secret]
       logConfiguration = {
@@ -104,9 +106,11 @@ resource "aws_ecs_task_definition" "api" {
           awslogs-stream-prefix = "api"
         }
       }
-      # Placeholder image has no health endpoint; override when real images ship.
       healthCheck = {
-        command     = ["CMD-SHELL", "exit 0"]
+        command = [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:${var.api_port}/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
         interval    = 30
         timeout     = 5
         retries     = 3
@@ -134,6 +138,9 @@ resource "aws_ecs_task_definition" "worker" {
       essential = true
       environment = concat(local.common_environment, [
         { name = "ROLE", value = "worker" },
+        { name = "PORT", value = tostring(var.worker_port) },
+        { name = "WORKER_PORT", value = tostring(var.worker_port) },
+        { name = "OUTBOX_MODE", value = "postgres" },
       ])
       secrets = [local.database_secret]
       logConfiguration = {
@@ -145,7 +152,10 @@ resource "aws_ecs_task_definition" "worker" {
         }
       }
       healthCheck = {
-        command     = ["CMD-SHELL", "exit 0"]
+        command = [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:${var.worker_port}/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
         interval    = 30
         timeout     = 5
         retries     = 3
@@ -191,7 +201,10 @@ resource "aws_ecs_task_definition" "portal" {
         }
       }
       healthCheck = {
-        command     = ["CMD-SHELL", "exit 0"]
+        command = [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:${var.portal_port}/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
         interval    = 30
         timeout     = 5
         retries     = 3

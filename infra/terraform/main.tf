@@ -50,6 +50,13 @@ module "secrets" {
   tags          = local.common_tags
 }
 
+module "ecr" {
+  source = "./modules/ecr"
+
+  force_delete = true
+  tags         = local.common_tags
+}
+
 module "iam" {
   source = "./modules/iam"
 
@@ -62,6 +69,15 @@ module "iam" {
   bedrock_chat_model_id   = var.bedrock_chat_model_id
   bedrock_embed_model_id  = var.bedrock_embed_model_id
   tags                    = local.common_tags
+}
+
+locals {
+  # Default task images are the staging ECR repos created by module.ecr.
+  # Override via container_image_* only when pinning a digest/tag explicitly.
+  # ECS will fail to pull until images are pushed — see docs/staging-deploy.md.
+  api_image    = coalesce(var.container_image_api, "${module.ecr.repository_urls["api"]}:${var.container_image_tag}")
+  worker_image = coalesce(var.container_image_worker, "${module.ecr.repository_urls["worker"]}:${var.container_image_tag}")
+  portal_image = coalesce(var.container_image_portal, "${module.ecr.repository_urls["portal"]}:${var.container_image_tag}")
 }
 
 module "ecs" {
@@ -80,9 +96,9 @@ module "ecs" {
   task_role_arn            = module.iam.task_role_arn
   database_url_secret_arn  = module.secrets.database_url_secret_arn
   s3_bucket_id             = module.s3.bucket_id
-  api_image                = var.container_image_api
-  worker_image             = var.container_image_worker
-  portal_image             = var.container_image_portal
+  api_image                = local.api_image
+  worker_image             = local.worker_image
+  portal_image             = local.portal_image
   api_cpu                  = var.api_cpu
   api_memory               = var.api_memory
   worker_cpu               = var.worker_cpu
