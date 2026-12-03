@@ -8,11 +8,11 @@ Vertical pack for the Property Office employee. Lives under `packs/` — **not**
 - Vendor-neutral `PmsConnector` with in-memory **`MockPmsConnector`** (`createEnquiry` / `readEnquiry` / `createNote` / `readBalance` / `setHardshipStop`)
 - Pack tools + workflows:
   - **`enquiry_intake`** — classify intent → log enquiry in PMS
-  - **`maintenance_note_create`** — spend-cap HITL stub → create maintenance note
-  - **`arrears_soft_collect`** — mock balance read → hardship stop → HITL spend stub → optional Foundation `send_channel` enqueue → PMS touch note
-- Pack-local HITL approval stub (`resolveSpendApproval`) — not wired to Foundation takeover yet
+  - **`maintenance_note_create`** — spend-cap HITL gate → create maintenance note
+  - **`arrears_soft_collect`** — mock balance read → hardship stop → HITL spend gate → optional Foundation `send_channel` enqueue → PMS touch note
+- Pack-local HITL spend gate (`resolveSpendApproval` / `gateSpendApproval`) with optional **Foundation HITL bridge** (`createFoundationHitlBridge` → `hitl.takeover` / `hitl.release`) so pending spend shows in portal Live + audit like channel takeover
 - Optional Foundation ToolBus invoker for outbound (`send_channel` / `escalate_human` / `create_internal_task`) when the host provides one
-- Tests for registration, mock PMS, and all three workflows
+- Tests for registration, mock PMS, workflows, and spend → Foundation HITL bridge
 
 ## Hire metadata
 
@@ -24,7 +24,7 @@ Apps load packs through `@ai-employee/packs-boot`, not this package directly.
 
 - Live PMS OAuth/API (**PropertyMe vs Console Cloud — TBD**, see Project assumptions)
 - Bridging pack tools into GenericAgent turns (hire selects `packId` only)
-- Real HITL UI / Foundation `hitl.takeover` bridge for spend approval
+- Production spend-approval UI beyond Foundation takeover/release + audit
 - Legal notices / hard collection (soft reminders only)
 
 ## Usage (local)
@@ -34,6 +34,8 @@ import {
   registerPropertyOfficePack,
   createMockPmsConnector,
   createPropertyOfficeToolHandlers,
+  createFoundationHitlBridge,
+  releaseSpendHitl,
   runEnquiryIntake,
   runMaintenanceNoteCreate,
   runArrearsSoftCollect,
@@ -44,15 +46,34 @@ registerPropertyOfficePack();
 console.log(loadPacks()); // [{ id: "property-office", tools: [...], ... }]
 
 const pms = createMockPmsConnector();
+const hitl = createFoundationHitlBridge({
+  store /* case takeover/release */,
+  audit /* AuditWriter */,
+  activity /* ActivityWriter */,
+});
+
 const intake = await runEnquiryIntake(pms, {
   officeId: "office-1",
   subject: "Kitchen leak",
   body: "Water under the sink",
 });
-const note = await runMaintenanceNoteCreate(pms, {
-  enquiryId: intake.enquiry.id,
-  body: "Opened maintenance note",
-  estimatedSpendAud: 150,
+const note = await runMaintenanceNoteCreate(
+  pms,
+  {
+    enquiryId: intake.enquiry.id,
+    body: "Opened maintenance note",
+    estimatedSpendAud: 1500,
+    autoApprove: false,
+    officeId: "00000000-0000-4000-8000-000000000001",
+    caseId: "00000000-0000-4000-8000-0000000000aa",
+  },
+  { hitl },
+);
+// pending → audit hitl.takeover + Live agent.paused
+await releaseSpendHitl(hitl, {
+  officeId: "00000000-0000-4000-8000-000000000001",
+  caseId: "00000000-0000-4000-8000-0000000000aa",
+  actor: "office-admin",
 });
 
 const arrears = await runArrearsSoftCollect(pms, {
@@ -62,7 +83,9 @@ const arrears = await runArrearsSoftCollect(pms, {
   estimatedSpendAud: 2,
 });
 
-const tools = createPropertyOfficeToolHandlers(pms /*, { foundationTools } */);
+const tools = createPropertyOfficeToolHandlers(pms, {
+  /* foundationTools, hitl */
+});
 await tools.enquiry_intake!({ officeId: "office-1", subject: "Hi", body: "Hours?" });
 ```
 
