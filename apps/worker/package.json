@@ -9,9 +9,11 @@
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "echo 'lint ok'",
-    "test": "echo 'no tests yet'"
+    "test": "tsx src/outbox-loop.test.ts"
   },
   "dependencies": {
+    "@ai-employee/foundation-channels": "workspace:*",
+    "@ai-employee/foundation-contracts": "workspace:*",
     "@ai-employee/foundation-db": "workspace:*",
     "dotenv": "^18.0.10"
   },

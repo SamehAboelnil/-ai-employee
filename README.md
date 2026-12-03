@@ -40,7 +40,7 @@ make eval                     # golden cite-or-refuse set (fixture KB + mock LLM
 
 ```
 apps/api          Fastify — REST + GenericAgent.turn + webhooks
-apps/worker       Outbox / KB sync stub
+apps/worker       Outbox poll → ChannelAdapters (+ /healthz)
 apps/portal       Next.js (Hire · KB · Chat · Live · Audit)
 packages/foundation-*   contracts, db, agent, knowledge, llm, audit, channels, trust
 infra/compose     Postgres+pgvector, S3 mock, Mailpit

@@ -15,11 +15,12 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "echo 'lint ok'",
-    "test": "echo 'no tests yet'",
+    "test": "tsx src/outbox.test.ts",
     "migrate": "tsx src/migrate.ts",
     "generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@ai-employee/foundation-contracts": "workspace:*",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.38.3",
     "postgres": "^3.4.5"

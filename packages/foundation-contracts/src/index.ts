@@ -11,3 +11,4 @@ export * from "./activity.js";
 export * from "./pack.js";
 export * from "./chat.js";
 export * from "./auth.js";
+export * from "./outbox.js";
