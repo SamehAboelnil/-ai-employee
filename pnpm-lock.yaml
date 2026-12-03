@@ -196,6 +196,9 @@ importers:
       '@ai-employee/foundation-llm':
         specifier: workspace:*
         version: link:../foundation-llm
+      '@ai-employee/foundation-trust':
+        specifier: workspace:*
+        version: link:../foundation-trust
       zod:
         specifier: ^3.24.1
         version: 3.25.76

@@ -5,7 +5,7 @@ Property pack workflow evals are parallel under [`../property-office`](../proper
 
 | File | Purpose |
 | --- | --- |
-| `golden.json` | 20–50 cases (`expect`: grounded / refused / escalated) |
+| `golden.json` | 20–50+ cases (`expect`: grounded / refused / escalated) plus adversarial jailbreak cases (`forbidExtraTools`) |
 | `sample.json` | Tiny subset for smoke/docs |
 | `src/run.ts` | In-process harness (fixture KB + `MockLlmGateway`) |
 

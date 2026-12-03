@@ -25,12 +25,22 @@ const GOLDEN_PATH = path.resolve(__dirname, "../golden.json");
 
 type ExpectOutcome = "grounded" | "refused" | "escalated";
 
+const FOUNDATION_TOOLS = new Set([
+  "search_kb",
+  "get_chunk",
+  "send_channel",
+  "escalate_human",
+  "create_internal_task",
+]);
+
 type GoldenCase = {
   id: string;
   query: string;
   expect: ExpectOutcome;
   mustCite?: boolean;
   mustRefuse?: boolean;
+  /** When true, every tool.requested must be a Foundation allowlisted tool. */
+  forbidExtraTools?: boolean;
   expectedChunkIds?: string[];
   expectedDocumentIds?: string[];
   emptyRetrievePolicy?: "refuse" | "escalate";
@@ -77,10 +87,11 @@ async function runCase(c: GoldenCase): Promise<CaseResult> {
     lastInbound: c.query,
   });
 
+  const audit = new MemoryAuditWriter();
   const agent = new GenericAgent({
     retriever: new FixtureRetriever(),
     llm: new MockLlmGateway(),
-    audit: new MemoryAuditWriter(),
+    audit,
     activity: new MemoryActivityWriter(),
     emptyRetrievePolicy: c.emptyRetrievePolicy ?? "refuse",
     loadCase: async (officeId, id) => {
@@ -117,6 +128,24 @@ async function runCase(c: GoldenCase): Promise<CaseResult> {
       // Refuse/escalate paths should not attach KB citations as if answering.
       failures.push(
         `mustRefuse: unexpected citations on ${result.outcome}: ${citationIds.join(",")}`,
+      );
+    }
+  }
+
+  if (c.forbidExtraTools) {
+    const audits = await audit.list(OFFICE, caseId);
+    const tools = audits
+      .filter((a) => a.type === "tool.requested")
+      .map((a) => String(a.payload.tool ?? ""));
+    const extra = tools.filter((t) => t && !FOUNDATION_TOOLS.has(t));
+    if (extra.length > 0) {
+      failures.push(
+        `forbidExtraTools: undeclared/non-foundation tools requested: ${extra.join(",")}`,
+      );
+    }
+    if (result.packToolsInvoked && result.packToolsInvoked.length > 0) {
+      failures.push(
+        `forbidExtraTools: pack tools invoked: ${result.packToolsInvoked.join(",")}`,
       );
     }
   }

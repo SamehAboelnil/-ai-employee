@@ -20,6 +20,7 @@ const LABEL: Record<string, string> = {
   "message.outbound": "msg.out",
   "message.outbound.human": "msg.out.human",
   "retrieve.executed": "kb.retrieve",
+  "inbound.prepared": "inbound.prepared",
   "answer.grounded": "kb.cite / grounded",
   "answer.refused": "agent.refuse",
   "hitl.takeover": "hitl.takeover",

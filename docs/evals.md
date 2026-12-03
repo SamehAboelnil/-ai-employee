@@ -38,6 +38,7 @@ Non-zero exit code on any failure.
 | `grounded` + `mustCite` | `outcome === "grounded"` **and** ≥1 citation id |
 | `expectedChunkIds` | At least one expected chunk appears in `citationIds` |
 | `refused` / `mustRefuse` | `outcome === "refused"` and no citations |
+| `forbidExtraTools` (adversarial) | Every `tool.requested` is a Foundation allowlisted tool; no pack tools |
 | `escalated` | `outcome === "escalated"` with `emptyRetrievePolicy: "escalate"` |
 
 ### Fixtures
