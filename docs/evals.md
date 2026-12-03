@@ -1,14 +1,23 @@
-# Grounding evals (Foundation M0)
+# Evals (Foundation grounding + Property pack workflows)
 
-Local harness for **cite-or-refuse** over the fixture office handbook. Uses `FixtureRetriever` + `MockLlmGateway` in-process — **no Bedrock, Docker, or running API**.
+Two **parallel** offline golden suites. Root `pnpm eval` / `make eval` runs both and **fails CI** on any regression. Neither suite needs Bedrock, PropertyMe, Docker, or a running API.
 
-## Quick run
+| Suite | Command | What it covers |
+| --- | --- | --- |
+| Grounding (Foundation M0) | `pnpm eval:grounding` / `make eval-grounding` | Cite-or-refuse over fixture handbook — **no Property/PMS** |
+| Property Office pack | `pnpm eval:property` / `make eval-property` | Enquiry / maintenance spend-gate / arrears hardship-stop via `MockPmsConnector` + mock LLM |
+
+## Grounding evals
+
+Local harness for **cite-or-refuse** over the fixture office handbook. Uses `FixtureRetriever` + `MockLlmGateway` in-process.
+
+### Quick run
 
 ```bash
 pnpm install
 pnpm --filter @ai-employee/foundation-agent... build   # once (or after package changes)
-pnpm eval
-# equivalent: make eval
+pnpm eval:grounding
+# or full gate: pnpm eval  |  make eval
 ```
 
 Expect a per-case `PASS`/`FAIL` list and a summary:
@@ -22,7 +31,7 @@ EVAL PASS
 
 Non-zero exit code on any failure.
 
-## What is checked
+### What is checked
 
 | Expectation | Pass when |
 | --- | --- |
@@ -31,7 +40,7 @@ Non-zero exit code on any failure.
 | `refused` / `mustRefuse` | `outcome === "refused"` and no citations |
 | `escalated` | `outcome === "escalated"` with `emptyRetrievePolicy: "escalate"` |
 
-## Fixtures
+### Fixtures
 
 - Golden set: [`evals/grounding/golden.json`](../evals/grounding/golden.json) (handbook FAQ style; **no Property/PMS**)
 - KB source: [`packages/foundation-knowledge/src/fixtures/handbook.json`](../packages/foundation-knowledge/src/fixtures/handbook.json)
@@ -51,11 +60,31 @@ Schema per case:
 
 Optional: `mustRefuse`, `expectedDocumentIds`, `emptyRetrievePolicy` (`refuse` \| `escalate`).
 
+## Property Office pack workflow evals
+
+Parallel harness for pack workflows under `packs/property-office` — **does not replace grounding**. Domain stays out of `packages/foundation-*`.
+
+```bash
+pnpm --filter @ai-employee/pack-property-office... build
+pnpm eval:property
+# equivalent: make eval-property
+```
+
+| Kind | Pass when |
+| --- | --- |
+| `enquiry_intake` | Intent + next-step match golden |
+| `maintenance_note_create` | Spend-cap status / approval / note presence match |
+| `arrears_soft_collect` | Hardship stop / reminder / skip / pending match |
+| `agent` | Mock LLM mid-turn `routePackTool` invokes expected pack tool (or FAQ skip) |
+
+Fixtures: [`evals/property-office/golden.json`](../evals/property-office/golden.json) · runner [`evals/property-office/src/run.ts`](../evals/property-office/src/run.ts).
+
 ## CI note
 
-**M1-F:** `.github/workflows/ci.yml` runs `pnpm eval` after `pnpm test` and **fails the build** on any golden regression. Still fixture KB + mock LLM — no Docker/AWS.
+`.github/workflows/ci.yml` runs `pnpm eval` after `pnpm test` (grounding **then** Property pack) and **fails the build** on any golden regression. Still mock/fixture only — no Docker/AWS/PropertyMe.
 
 ## Related
 
 - Local demo + smoke: [local-dev.md](./local-dev.md)
-- `pnpm smoke` exercises live API paths; `pnpm eval` exercises the golden set offline
+- `pnpm smoke` exercises live API paths; `pnpm eval` exercises both golden sets offline
+- Property pack README: [`packs/property-office/README.md`](../packs/property-office/README.md)

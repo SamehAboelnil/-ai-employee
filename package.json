@@ -17,7 +17,9 @@
     "migrate": "pnpm --filter @ai-employee/foundation-db migrate",
     "proto": "pnpm --filter @ai-employee/api proto",
     "smoke": "node scripts/m0-smoke.mjs",
-    "eval": "pnpm --filter @ai-employee/evals-grounding eval",
+    "eval:grounding": "pnpm --filter @ai-employee/evals-grounding eval",
+    "eval:property": "pnpm --filter @ai-employee/evals-property-office eval",
+    "eval": "pnpm eval:grounding && pnpm eval:property",
     "check:forbidden": "node scripts/check-forbidden-terms.mjs"
   },
   "devDependencies": {
