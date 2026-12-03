@@ -4,7 +4,7 @@ import {
   type PortalChatResponse,
 } from "@ai-employee/foundation-contracts";
 import { z } from "zod";
-import { activity, agent, audit } from "../app-context.js";
+import { activity, agent, audit, costMeter } from "../app-context.js";
 import { store } from "../store.js";
 
 const HumanMessageSchema = z.object({
@@ -54,6 +54,7 @@ export async function chatRoutes(app: FastifyInstance) {
       body: message,
       actor: customerRef,
     });
+    costMeter.recordMessages(officeId, 1);
     caseRow.lastInbound = message;
 
     await audit.append({
@@ -191,6 +192,7 @@ export async function chatRoutes(app: FastifyInstance) {
       body: parsed.data.body,
       actor: parsed.data.actor,
     });
+    costMeter.recordMessages(officeId, 1);
     await audit.append({
       officeId,
       caseId,

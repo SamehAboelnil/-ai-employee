@@ -47,6 +47,7 @@ infra/terraform   AWS stub (later)
 evals/grounding   Golden Q&A + `pnpm eval` harness
 docs/local-dev.md Exact local demo commands
 docs/evals.md     Grounding eval how-to
+docs/trust-plane.md  AU residency, secrets naming, subprocessors, meters
 scripts/m0-smoke.mjs  Happy-path smoke without AWS
 ```
 
@@ -65,10 +66,13 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -H 'content-type: application/json' \
   -d '{"message":"What is the CEO sandwich preference xyzzy?"}' | jq .
 
-# SMS stub (unsigned when WEBHOOK_SECRET unset)
+# SMS stub (unsigned when WEBHOOK_SECRET / TWILIO_AUTH_TOKEN unset)
 curl -s -X POST "http://localhost:3001/v1/webhooks/twilio" \
   -H 'content-type: application/json' \
   -d "{\"MessageSid\":\"SM1\",\"From\":\"+61400000000\",\"Body\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}" | jq .
+
+# Rough per-office cost meters (tokens + messages)
+curl -s "http://localhost:3001/v1/offices/$OFFICE/cost-meters" | jq .
 ```
 
 After chat, takeover + audit:

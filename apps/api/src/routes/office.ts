@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { resolveWhatsAppHireStatus } from "@ai-employee/foundation-channels";
+import { costMeter } from "../app-context.js";
 import { store } from "../store.js";
 
 const EmployeePutSchema = z.object({
@@ -84,6 +85,17 @@ export async function officeRoutes(app: FastifyInstance) {
         messageCount: store.listMessages(req.params.officeId, c.id).length,
       }));
       return { cases };
+    },
+  );
+
+  /** Rough M0 cost meters (in-memory; schema also has cost_meters). */
+  app.get<{ Params: { officeId: string } }>(
+    "/v1/offices/:officeId/cost-meters",
+    async (req, reply) => {
+      if (!assertOffice(req.params.officeId)) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+      return { meter: costMeter.snapshot(req.params.officeId) };
     },
   );
 }

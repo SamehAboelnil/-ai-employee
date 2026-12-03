@@ -1,4 +1,7 @@
-import { redact } from "@ai-employee/foundation-trust";
+import {
+  redactForLlmInput,
+  redactForLlmOutput,
+} from "@ai-employee/foundation-trust";
 import type { ChatRequest, ChatResponse, LlmGateway } from "./gateway.js";
 import { noopMeter, type TokenMeter } from "./meter.js";
 
@@ -21,16 +24,17 @@ export class MockLlmGateway implements LlmGateway {
   }
 
   async complete(req: ChatRequest): Promise<ChatResponse> {
-    const system = redact(
+    const system = redactForLlmInput(
       req.messages.find((m) => m.role === "system")?.content ?? "",
     );
-    const user = redact(
+    const user = redactForLlmInput(
       req.messages.filter((m) => m.role === "user").at(-1)?.content ?? "",
     );
 
     if (system.includes("REFUSE")) {
-      const content =
-        "I don't have enough grounded knowledge to answer that. Would you like me to escalate to a human?";
+      const content = redactForLlmOutput(
+        "I don't have enough grounded knowledge to answer that. Would you like me to escalate to a human?",
+      );
       await this.meter.recordLlmTokens(this.officeId, 70);
       return {
         content,
@@ -42,9 +46,11 @@ export class MockLlmGateway implements LlmGateway {
 
     const excerptMatch = system.match(/EXCERPT:\s*(.+?)(?:\nCite:|$)/s);
     const excerpt = excerptMatch?.[1]?.trim();
-    const content = excerpt
-      ? `Based on our handbook: ${excerpt.slice(0, 400)}\n\n(Cited from local knowledge.)`
-      : `I received: "${user.slice(0, 200)}". Please connect a knowledge source for grounded answers.`;
+    const content = redactForLlmOutput(
+      excerpt
+        ? `Based on our handbook: ${excerpt.slice(0, 400)}\n\n(Cited from local knowledge.)`
+        : `I received: "${user.slice(0, 200)}". Please connect a knowledge source for grounded answers.`,
+    );
 
     await this.meter.recordLlmTokens(this.officeId, 140);
     return {
@@ -56,7 +62,7 @@ export class MockLlmGateway implements LlmGateway {
   }
 
   async embed(texts: string[]): Promise<number[][]> {
-    const vectors = texts.map((t) => fakeEmbed(redact(t), 384));
+    const vectors = texts.map((t) => fakeEmbed(redactForLlmInput(t), 384));
     await this.meter.recordEmbedTokens(
       this.officeId,
       texts.reduce((n, t) => n + Math.max(1, Math.ceil(t.length / 4)), 0),
