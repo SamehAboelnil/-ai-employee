@@ -111,6 +111,32 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
 
 `pnpm --filter @ai-employee/foundation-llm test` and `…/foundation-agent test` cover factory, ToolBus (five tools), cite-or-refuse, HITL pause, budgets.
 
+### Knowledge upload → chunk → embed → retrieve
+
+Default chat still uses the fixture Retriever (`KB_MODE=fixture`). Upload/URL ingest uses the KnowledgeSource registry (`KB_STORE=memory` locally, or `postgres` for pgvector).
+
+```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+
+# Register an upload source
+SOURCE=$(curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources" \
+  -H 'content-type: application/json' \
+  -d '{"type":"upload","config":{"title":"Handbook","filename":"handbook.md","content":"# Hours\nOffice hours are 9-5 Sydney.\n"}}' | jq -r .id)
+
+# Sync (chunk → embed → store)
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources/$SOURCE/sync" | jq .
+
+# Health + preview search (citations include syncedAt)
+curl -s "http://localhost:3001/v1/offices/$OFFICE/knowledge/sources/$SOURCE" | jq .
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/knowledge/search" \
+  -H 'content-type: application/json' \
+  -d '{"query":"office hours"}' | jq .
+```
+
+For pgvector persistence: `make up && make migrate`, then `KB_STORE=postgres`. Set `KB_MODE=vector` to point chat/agent at the ingested Retriever.
+
+`LLM_MODE=mock` / `EMBED_MODE=stub` by default — Bedrock stays behind `LlmGateway` for staging.
+
 ## Forbidden-domain check
 
 ```bash

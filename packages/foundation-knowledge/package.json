@@ -15,13 +15,16 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "echo 'lint ok'",
-    "test": "echo 'no tests yet'"
+    "test": "tsx --test src/knowledge.test.ts"
   },
   "dependencies": {
-    "@ai-employee/foundation-contracts": "workspace:*"
+    "@ai-employee/foundation-contracts": "workspace:*",
+    "@ai-employee/foundation-db": "workspace:*",
+    "drizzle-orm": "^0.38.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
 }
