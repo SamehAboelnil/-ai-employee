@@ -640,7 +640,118 @@ async function runChecks() {
     }
   }
 
-  // 7) HITL release after takeover
+  // 7) Boss HITL reply → KB policy draft → approve → sync (no silent learning)
+  const humanMsg = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/messages`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("office_admin"),
+      },
+      body: JSON.stringify({
+        body: "Refunds for bond interest are issued within five business days.",
+        actor: "office-admin",
+      }),
+    }),
+  );
+  if (!humanMsg.ok || !humanMsg.message?.id) {
+    fail("human message during takeover failed", humanMsg);
+  } else {
+    const drafted = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/policy-drafts`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({
+          caseId,
+          messageId: humanMsg.message.id,
+          title: "Bond interest refunds",
+        }),
+      }),
+    );
+    if (!drafted.ok || !drafted.draft?.id) {
+      fail("policy draft create failed", drafted);
+    } else {
+      const listed = await json(
+        await fetch(`${BASE}/v1/offices/${OFFICE}/policy-drafts?status=draft`, {
+          headers: roleHeaders("office_admin"),
+        }),
+      );
+      const found = (listed.drafts ?? []).some(
+        (d) => d.id === drafted.draft.id,
+      );
+      if (!found) {
+        fail("policy draft missing from list", listed);
+      } else {
+        const approved = await json(
+          await fetch(
+            `${BASE}/v1/offices/${OFFICE}/policy-drafts/${drafted.draft.id}/approve`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                ...roleHeaders("office_admin"),
+              },
+              body: JSON.stringify({ actor: "office-admin" }),
+            },
+          ),
+        );
+        if (
+          !approved.ok ||
+          approved.draft?.status !== "synced" ||
+          !approved.source?.id
+        ) {
+          fail("policy draft approve/sync failed", approved);
+        } else {
+          const auditDraft = await json(
+            await fetch(
+              `${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`,
+              { headers: roleHeaders("office_admin") },
+            ),
+          );
+          const draftTypes = (auditDraft.events ?? []).map((e) => e.type);
+          const need = [
+            "kb.draft.created",
+            "kb.draft.approved",
+            "kb.draft.synced",
+          ];
+          const missingDraft = need.filter((t) => !draftTypes.includes(t));
+          if (missingDraft.length) {
+            fail(`audit missing ${missingDraft.join(",")}`, draftTypes);
+          } else {
+            console.log(
+              `OK policy draft promote→approve→sync — source=${approved.source.id}`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Customer cannot promote policy drafts
+  const customerDraft = await fetch(
+    `${BASE}/v1/offices/${OFFICE}/policy-drafts`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("customer"),
+      },
+      body: JSON.stringify({
+        caseId,
+        messageId: humanMsg.message?.id ?? "00000000-0000-4000-8000-000000000001",
+      }),
+    },
+  );
+  if (customerDraft.status !== 403) {
+    fail("customer policy-draft create should be 403", await customerDraft.text());
+  } else {
+    console.log("OK customer policy-draft forbidden");
+  }
+
+  // 8) HITL release after takeover
   const release = await json(
     await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/release`, {
       method: "POST",
@@ -671,7 +782,7 @@ async function runChecks() {
     console.error("\nM0 smoke FAILED");
   } else {
     console.log(
-      "\nM0 smoke PASSED (mock LLM, fixture KB, portal+SMS+email, upload, SSE; Case/audit via healthz.persistence)",
+      "\nM0 smoke PASSED (mock LLM, fixture KB, portal+SMS+email, upload, policy-draft, SSE; Case/audit via healthz.persistence)",
     );
   }
 }

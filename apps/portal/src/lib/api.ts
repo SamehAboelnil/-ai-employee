@@ -400,6 +400,74 @@ export async function sendHumanMessage(
   );
 }
 
+/** Boss HITL reply promoted to a KB policy draft (not knowledge until approve). */
+export type PolicyDraft = {
+  id: string;
+  officeId: string;
+  caseId: string;
+  messageId: string;
+  kind: "kb_article";
+  title: string;
+  body: string;
+  status: "draft" | "approved" | "synced";
+  createdBy: string;
+  createdAt: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  syncedAt?: string;
+  knowledgeSourceId?: string;
+};
+
+export async function createPolicyDraft(args: {
+  caseId: string;
+  messageId: string;
+  title?: string;
+}): Promise<{ ok: boolean; draft: PolicyDraft; deduped?: boolean }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/policy-drafts`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(args),
+      }),
+    ),
+  );
+}
+
+export async function listPolicyDrafts(status?: PolicyDraft["status"]): Promise<{
+  drafts: PolicyDraft[];
+}> {
+  const q = status ? `?status=${encodeURIComponent(status)}` : "";
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/policy-drafts${q}`,
+      withAuth(),
+    ),
+  );
+}
+
+export async function approvePolicyDraft(
+  draftId: string,
+  actor = "office-admin",
+): Promise<{
+  ok: boolean;
+  draft: PolicyDraft;
+  source?: KbSource;
+  deduped?: boolean;
+}> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/policy-drafts/${draftId}/approve`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actor }),
+      }),
+    ),
+  );
+}
+
 /** Format ISO timestamp in Australia/Sydney (AEDT/AEST). */
 export function formatAedt(iso?: string | null): string {
   if (!iso) return "—";

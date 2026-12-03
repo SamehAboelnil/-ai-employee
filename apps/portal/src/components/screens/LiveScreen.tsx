@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import {
+  createPolicyDraft,
   fetchActivity,
   fetchCase,
   listCases,
@@ -89,6 +90,10 @@ export function LiveScreen({
   const [cases, setCases] = useState<CaseListItem[]>([]);
   const [humanBody, setHumanBody] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [savedMessageIds, setSavedMessageIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [highlight, setHighlight] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -223,6 +228,7 @@ export function LiveScreen({
     if (!caseId || !humanBody.trim()) return;
     startTransition(async () => {
       try {
+        setError(null);
         await sendHumanMessage(
           caseId,
           humanBody.trim(),
@@ -230,6 +236,25 @@ export function LiveScreen({
         );
         setHumanBody("");
         await refresh(caseId);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  function saveAsPolicy(messageId: string) {
+    if (!caseId) return;
+    startTransition(async () => {
+      try {
+        setError(null);
+        setNotice(null);
+        const res = await createPolicyDraft({ caseId, messageId });
+        setSavedMessageIds((prev) => new Set(prev).add(messageId));
+        setNotice(
+          res.deduped
+            ? `Draft already queued: “${res.draft.title}”. Approve it on KB Sync.`
+            : `Saved as policy draft: “${res.draft.title}”. Approve on KB Sync to sync into the handbook.`,
+        );
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -322,18 +347,40 @@ export function LiveScreen({
                   Transcript
                 </div>
                 <div className="chat-thread">
-                  {detail?.messages.map((m) => (
-                    <div
-                      key={m.id}
-                      className="bubble"
-                      data-from={m.direction === "inbound" ? "customer" : "alex"}
-                    >
-                      <div className="tag">
-                        {m.actor} · {m.direction}
+                  {detail?.messages.map((m) => {
+                    const isHumanOutbound =
+                      m.direction === "outbound" && m.actor !== "employee";
+                    return (
+                      <div
+                        key={m.id}
+                        className="bubble"
+                        data-from={
+                          m.direction === "inbound" ? "customer" : "alex"
+                        }
+                      >
+                        <div className="tag">
+                          {m.actor} · {m.direction}
+                        </div>
+                        {m.body}
+                        {isHumanOutbound ? (
+                          <div style={{ marginTop: "0.65rem" }}>
+                            <button
+                              className="btn-secondary"
+                              disabled={
+                                pending || savedMessageIds.has(m.id)
+                              }
+                              onClick={() => saveAsPolicy(m.id)}
+                              title="Create a KB draft from this reply — requires approve on KB Sync"
+                            >
+                              {savedMessageIds.has(m.id)
+                                ? "Saved as draft"
+                                : "Save as policy"}
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
-                      {m.body}
-                    </div>
-                  ))}
+                    );
+                  })}
                   {!detail?.messages.length ? (
                     <p className="quiet">Empty case</p>
                   ) : null}
@@ -471,6 +518,7 @@ export function LiveScreen({
           </div>
         </>
       )}
+      {notice ? <p className="quiet">{notice}</p> : null}
       {error ? <p className="err">{error}</p> : null}
     </section>
   );

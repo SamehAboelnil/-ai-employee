@@ -2,15 +2,19 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import {
+  approvePolicyDraft,
   fetchKbSources,
   formatAedt,
+  listPolicyDrafts,
   registerKbSource,
   syncKb,
   type KbSource,
+  type PolicyDraft,
 } from "@/lib/api";
 
 export function KbSyncScreen() {
   const [sources, setSources] = useState<KbSource[]>([]);
+  const [drafts, setDrafts] = useState<PolicyDraft[]>([]);
   const [spaceKey, setSpaceKey] = useState("HANDBOOK");
   const [folderId, setFolderId] = useState("mock-folder-handbook");
   const [uploadTitle, setUploadTitle] = useState("Office FAQ upload");
@@ -19,14 +23,17 @@ export function KbSyncScreen() {
   );
   const [urlValue, setUrlValue] = useState("https://example.com/handbook");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const load = useCallback(() => {
-    void fetchKbSources()
-      .then((r) => setSources(r.sources))
+    void Promise.all([fetchKbSources(), listPolicyDrafts()])
+      .then(([kb, policy]) => {
+        setSources(kb.sources);
+        setDrafts(policy.drafts);
+      })
       .catch((err) => setError(String(err)));
   }, []);
-
   useEffect(() => {
     load();
   }, [load]);
@@ -135,6 +142,33 @@ export function KbSyncScreen() {
     });
   }
 
+  function approveDraft(draft: PolicyDraft) {
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      try {
+        const res = await approvePolicyDraft(draft.id);
+        setDrafts((prev) =>
+          prev.map((d) => (d.id === res.draft.id ? res.draft : d)),
+        );
+        if (res.source) {
+          setSources((prev) => {
+            const without = prev.filter((s) => s.id !== res.source!.id);
+            return [...without, res.source!];
+          });
+        }
+        setNotice(
+          res.deduped
+            ? `“${res.draft.title}” was already synced.`
+            : `Approved & synced “${res.draft.title}” into the office KB.`,
+        );
+        load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
   const hasConfluence = sources.some((s) => s.type === "confluence");
   const hasDrive = sources.some((s) => s.type === "google_drive");
   const primary =
@@ -145,6 +179,7 @@ export function KbSyncScreen() {
     sources[0] ??
     null;
   const healthy = primary?.status === "healthy";
+  const pendingDrafts = drafts.filter((d) => d.status !== "synced");
 
   return (
     <section>
@@ -152,8 +187,51 @@ export function KbSyncScreen() {
       <p className="screen-lede">
         Confirm sync health and preview what citations look like in Chat.
         Upload and URL always ship; Confluence and Google Drive work offline in
-        mock mode.
+        mock mode. Live “Save as policy” drafts need explicit approve here —
+        nothing learns from chat alone.
       </p>
+
+      {pendingDrafts.length > 0 ? (
+        <div
+          className="panel-block"
+          style={{ maxWidth: 640, marginBottom: "1rem" }}
+        >
+          <div style={{ fontWeight: 650, marginBottom: "0.35rem" }}>
+            Policy drafts
+          </div>
+          <p className="quiet" style={{ marginTop: 0 }}>
+            Promoted from Live HITL replies. Approve to sync into the handbook.
+          </p>
+          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {pendingDrafts.map((d) => (
+              <li
+                key={d.id}
+                style={{
+                  borderTop: "1px solid var(--border, #ddd)",
+                  padding: "0.75rem 0",
+                }}
+              >
+                <div style={{ fontWeight: 650 }}>{d.title}</div>
+                <div className="quiet" style={{ margin: "0.25rem 0 0.5rem" }}>
+                  {d.status} · from case {d.caseId.slice(0, 8)}… ·{" "}
+                  {formatAedt(d.createdAt)}
+                </div>
+                <p style={{ margin: "0 0 0.65rem", lineHeight: 1.45 }}>
+                  {d.body.slice(0, 280)}
+                  {d.body.length > 280 ? "…" : ""}
+                </p>
+                <button
+                  className="btn-primary"
+                  disabled={pending}
+                  onClick={() => approveDraft(d)}
+                >
+                  {pending ? "Approving…" : "Approve & sync"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="panel-block" style={{ maxWidth: 640, marginBottom: "1rem" }}>
         <div className="field">
@@ -299,6 +377,7 @@ export function KbSyncScreen() {
       ) : (
         <p className="quiet">Loading sources…</p>
       )}
+      {notice ? <p className="quiet">{notice}</p> : null}
       {error ? <p className="err">{error}</p> : null}
     </section>
   );
