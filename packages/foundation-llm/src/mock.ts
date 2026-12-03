@@ -13,8 +13,11 @@ export type MockLlmOptions = {
 /**
  * Local mock — drafts a grounded-looking reply from context snippets
  * without calling Bedrock. Default for laptop / CI.
+ * Does not support native tool_use — GenericAgent keeps host `routePackTool`.
  */
 export class MockLlmGateway implements LlmGateway {
+  readonly supportsNativeTools = false;
+
   private meter: TokenMeter;
   private officeId?: string;
 
@@ -24,6 +27,7 @@ export class MockLlmGateway implements LlmGateway {
   }
 
   async complete(req: ChatRequest): Promise<ChatResponse> {
+    // Intentionally ignore req.tools — CI uses host routePackTool instead.
     const system = redactForLlmInput(
       req.messages.find((m) => m.role === "system")?.content ?? "",
     );

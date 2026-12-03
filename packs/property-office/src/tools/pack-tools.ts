@@ -19,33 +19,101 @@ import {
  * Opaque tool specs advertised on PackRegistration.
  * Foundation stores names/descriptions only — handlers stay pack-local.
  */
+/** JSON Schema shapes for Bedrock Converse toolConfig (opaque to Foundation). */
+const ENQUIRY_INTAKE_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    officeId: { type: "string" },
+    subject: { type: "string" },
+    body: { type: "string" },
+    channel: { type: "string" },
+    customerRef: { type: "string" },
+    dedupeKey: { type: "string" },
+  },
+  required: ["officeId", "subject", "body"],
+  additionalProperties: true,
+};
+
+const MAINTENANCE_NOTE_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    officeId: { type: "string" },
+    enquiryId: { type: "string" },
+    body: { type: "string" },
+    estimatedSpendAud: { type: "number" },
+  },
+  required: ["officeId", "enquiryId", "body"],
+  additionalProperties: true,
+};
+
+const ARREARS_SOFT_COLLECT_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    officeId: { type: "string" },
+    caseId: { type: "string" },
+    tenancyRef: { type: "string" },
+    inboundText: { type: "string" },
+    channel: { type: "string" },
+    estimatedSpendAud: { type: "number" },
+  },
+  required: ["officeId", "tenancyRef", "inboundText"],
+  additionalProperties: true,
+};
+
 export const PROPERTY_OFFICE_TOOL_SPECS: PackToolSpec[] = [
   {
     name: "enquiry_intake",
     description:
       "Classify and log an inbound Property Office enquiry into the PMS (mock).",
+    inputSchema: ENQUIRY_INTAKE_SCHEMA,
   },
   {
     name: "maintenance_note_create",
     description:
       "Create a maintenance note on a PMS enquiry; HITL spend-cap gate when over threshold (host injects Foundation takeover bridge).",
+    inputSchema: MAINTENANCE_NOTE_SCHEMA,
   },
   {
     name: "arrears_soft_collect",
     description:
       "Soft-collect arrears: mock PMS balance read, hardship stop, HITL spend gate (host Foundation takeover), Foundation send_channel enqueue when caseId set.",
+    inputSchema: ARREARS_SOFT_COLLECT_SCHEMA,
   },
   {
     name: "pms_read_enquiry",
     description: "Read an enquiry from the connected PMS (mock).",
+    inputSchema: {
+      type: "object",
+      properties: { enquiryId: { type: "string" } },
+      required: ["enquiryId"],
+      additionalProperties: true,
+    },
   },
   {
     name: "pms_read_balance",
     description: "Read a tenancy ledger balance from the connected PMS (mock).",
+    inputSchema: {
+      type: "object",
+      properties: { tenancyRef: { type: "string" } },
+      required: ["tenancyRef"],
+      additionalProperties: true,
+    },
   },
   {
     name: "pms_create_note",
     description: "Create a note on a PMS enquiry (mock).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        enquiryId: { type: "string" },
+        body: { type: "string" },
+        kind: { type: "string" },
+        estimatedSpendAud: { type: "number" },
+        dedupeKey: { type: "string" },
+      },
+      required: ["enquiryId", "body"],
+      additionalProperties: true,
+    },
   },
 ];
 

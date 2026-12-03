@@ -83,7 +83,7 @@ export const TurnResultSchema = z.object({
   replyBody: z.string().optional(),
   citationIds: z.array(z.string()).optional(),
   reason: z.string().optional(),
-  /** Pack tools selected + invoked mid-turn (host router / mock path). */
+  /** Pack tools selected + invoked mid-turn (Bedrock tool_use or host routePackTool). */
   packToolsInvoked: z.array(z.string()).optional(),
 });
 export type TurnResult = z.infer<typeof TurnResultSchema>;

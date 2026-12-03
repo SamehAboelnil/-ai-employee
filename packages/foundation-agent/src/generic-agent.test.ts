@@ -4,8 +4,17 @@ import {
   MemoryActivityWriter,
   MemoryAuditWriter,
 } from "@ai-employee/foundation-audit";
+import {
+  registerPack,
+  resetPackRegistry,
+} from "@ai-employee/foundation-contracts";
 import { FixtureRetriever } from "@ai-employee/foundation-knowledge";
-import { MockLlmGateway } from "@ai-employee/foundation-llm";
+import {
+  MockLlmGateway,
+  type ChatRequest,
+  type ChatResponse,
+  type LlmGateway,
+} from "@ai-employee/foundation-llm";
 import { GenericAgent, type CaseState } from "./generic-agent.js";
 import { BudgetTracker, DEFAULT_BUDGETS } from "./budgets.js";
 import { ToolBus } from "./toolbus.js";
@@ -25,6 +34,25 @@ function makeCase(overrides: Partial<CaseState> = {}): CaseState {
   };
 }
 
+/** Stub Bedrock-like gateway that returns scripted toolCalls for unit tests. */
+class StubNativeToolsLlm implements LlmGateway {
+  readonly supportsNativeTools = true;
+  completeCalls: ChatRequest[] = [];
+
+  constructor(
+    private readonly respond: (req: ChatRequest) => Promise<ChatResponse> | ChatResponse,
+  ) {}
+
+  async complete(req: ChatRequest): Promise<ChatResponse> {
+    this.completeCalls.push(req);
+    return this.respond(req);
+  }
+
+  async embed(texts: string[]): Promise<number[][]> {
+    return texts.map(() => [0.1, 0.2]);
+  }
+}
+
 function makeAgent(opts?: {
   cases?: Map<string, CaseState>;
   emptyRetrievePolicy?: "refuse" | "escalate";
@@ -33,6 +61,7 @@ function makeAgent(opts?: {
   tasks?: { title: string }[];
   packId?: string | null;
   packHandlers?: Record<string, (input: Record<string, unknown>) => Promise<unknown>>;
+  llm?: LlmGateway;
   routePackTool?: (args: {
     officeId: string;
     caseId: string;
@@ -55,7 +84,7 @@ function makeAgent(opts?: {
 
   const agent = new GenericAgent({
     retriever: new FixtureRetriever(),
-    llm: new MockLlmGateway(),
+    llm: opts?.llm ?? new MockLlmGateway(),
     audit,
     activity,
     emptyRetrievePolicy: opts?.emptyRetrievePolicy,
@@ -396,5 +425,170 @@ describe("GenericAgent.turn", () => {
     expect(result.outcome).toBe("grounded");
     expect(result.packToolsInvoked).toBeUndefined();
     expect(routed).toBe(1);
+  });
+
+  it("uses Bedrock-style native tool_use for bound pack tools and skips host router", async () => {
+    resetPackRegistry();
+    registerPack({
+      id: "demo-pack",
+      name: "Demo",
+      enabled: true,
+      tools: [
+        {
+          name: "demo_intake",
+          description: "Demo intake workflow",
+          inputSchema: {
+            type: "object",
+            properties: {
+              officeId: { type: "string" },
+              subject: { type: "string" },
+              body: { type: "string" },
+            },
+          },
+        },
+      ],
+    });
+
+    const row = makeCase({
+      lastInbound: "Please log this: leaking tap in unit 12 bathroom",
+      disclosureShownAt: new Date().toISOString(),
+    });
+    const invoked: Array<{ tool: string; input: Record<string, unknown> }> =
+      [];
+    let hostRouterCalls = 0;
+
+    const llm = new StubNativeToolsLlm(async (req) => {
+      if (req.tools?.length) {
+        return {
+          content: "",
+          stopReason: "tool_use",
+          inputTokens: 10,
+          outputTokens: 5,
+          toolCalls: [
+            {
+              id: "tu-demo",
+              name: "demo_intake",
+              input: { subject: "Leak", body: row.lastInbound },
+            },
+          ],
+          model: "stub-bedrock",
+        };
+      }
+      return {
+        content: "Acknowledged via native tool path.",
+        inputTokens: 8,
+        outputTokens: 6,
+        model: "stub-bedrock",
+      };
+    });
+
+    const { agent, audit, outbound } = makeAgent({
+      cases: new Map([[row.id, row]]),
+      packId: "demo-pack",
+      llm,
+      packHandlers: {
+        demo_intake: async (input) => {
+          invoked.push({ tool: "demo_intake", input });
+          return { workflow: "demo_intake", ok: true, id: "enq-native" };
+        },
+      },
+      routePackTool: async () => {
+        hostRouterCalls += 1;
+        return {
+          tool: "demo_intake",
+          reason: "should_not_run",
+          input: {},
+        };
+      },
+    });
+
+    const result = await agent.turn({
+      officeId: OFFICE,
+      caseId: row.id,
+      trigger: "inbound",
+    });
+
+    expect(result.outcome).toBe("grounded");
+    expect(result.packToolsInvoked).toEqual(["demo_intake"]);
+    expect(result.reason).toBe("pack_tool");
+    expect(hostRouterCalls).toBe(0);
+    expect(invoked).toHaveLength(1);
+    expect(invoked[0]?.input.officeId).toBe(OFFICE);
+    expect(invoked[0]?.input.caseId).toBe(row.id);
+    expect(outbound[0]).toMatch(/native tool|Acknowledged|workflow|actioned/i);
+
+    const routingCall = llm.completeCalls.find((c) => c.tools?.length);
+    expect(routingCall?.tools?.[0]?.name).toBe("demo_intake");
+
+    const audits = await audit.list(OFFICE, row.id);
+    expect(
+      audits.some(
+        (a) =>
+          a.type === "pack.tool.routed" &&
+          (a.payload as { reason?: string }).reason === "bedrock_tool_use",
+      ),
+    ).toBe(true);
+
+    resetPackRegistry();
+  });
+
+  it("skips pack invoke on native path when model returns no toolCalls", async () => {
+    resetPackRegistry();
+    registerPack({
+      id: "demo-pack",
+      name: "Demo",
+      enabled: true,
+      tools: [{ name: "demo_intake", description: "Demo" }],
+    });
+
+    const row = makeCase({
+      lastInbound: "What are the office hours for support?",
+    });
+    let packInvokes = 0;
+    const llm = new StubNativeToolsLlm(async (req) => {
+      if (req.tools?.length) {
+        return {
+          content: "No tool needed.",
+          stopReason: "end_turn",
+          inputTokens: 4,
+          outputTokens: 2,
+          model: "stub-bedrock",
+        };
+      }
+      return {
+        content: "Based on handbook hours.",
+        inputTokens: 8,
+        outputTokens: 6,
+        model: "stub-bedrock",
+      };
+    });
+
+    const { agent } = makeAgent({
+      cases: new Map([[row.id, row]]),
+      packId: "demo-pack",
+      llm,
+      packHandlers: {
+        demo_intake: async () => {
+          packInvokes += 1;
+          return { ok: true };
+        },
+      },
+      routePackTool: async () => ({
+        tool: "demo_intake",
+        input: {},
+        reason: "should_not_run",
+      }),
+    });
+
+    const result = await agent.turn({
+      officeId: OFFICE,
+      caseId: row.id,
+      trigger: "inbound",
+    });
+
+    expect(result.outcome).toBe("grounded");
+    expect(result.packToolsInvoked).toBeUndefined();
+    expect(packInvokes).toBe(0);
+    resetPackRegistry();
   });
 });
