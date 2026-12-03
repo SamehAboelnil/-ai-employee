@@ -29,3 +29,25 @@ export const SyncReportSchema = z.object({
   syncedAt: z.string().datetime(),
 });
 export type SyncReport = z.infer<typeof SyncReportSchema>;
+
+export const UploadSourceConfigSchema = z.object({
+  content: z.string().min(1),
+  title: z.string().optional(),
+  filename: z.string().optional(),
+  contentType: z.string().optional(),
+});
+export type UploadSourceConfig = z.infer<typeof UploadSourceConfigSchema>;
+
+export const UrlSourceConfigSchema = z.object({
+  url: z.string().url(),
+  title: z.string().optional(),
+});
+export type UrlSourceConfig = z.infer<typeof UrlSourceConfigSchema>;
+
+export const RegisterKnowledgeSourceSchema = z.object({
+  type: KnowledgeSourceTypeSchema,
+  config: z.record(z.unknown()).default({}),
+});
+export type RegisterKnowledgeSource = z.infer<
+  typeof RegisterKnowledgeSourceSchema
+>;

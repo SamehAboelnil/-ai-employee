@@ -8,14 +8,19 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
+    "dev:api": "pnpm --filter @ai-employee/api dev",
+    "dev:worker": "pnpm --filter @ai-employee/worker dev",
+    "dev:portal": "pnpm --filter @ai-employee/portal dev",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "migrate": "pnpm --filter @ai-employee/foundation-db migrate",
     "proto": "pnpm --filter @ai-employee/api proto",
+    "smoke": "node scripts/m0-smoke.mjs",
     "check:forbidden": "node scripts/check-forbidden-terms.mjs"
   },
   "devDependencies": {
+    "dotenv": "^18.0.10",
     "turbo": "^2.3.3",
     "typescript": "^5.7.2"
   }

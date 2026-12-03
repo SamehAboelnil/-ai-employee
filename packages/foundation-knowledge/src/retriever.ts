@@ -1,4 +1,4 @@
-import type { Citation } from "@ai-employee/foundation-contracts";
+import type { Citation, SyncReport } from "@ai-employee/foundation-contracts";
 
 export interface Retriever {
   search(
@@ -10,12 +10,5 @@ export interface Retriever {
 
 export interface KnowledgeSourceDriver {
   type: "upload" | "url" | "confluence" | "google_drive";
-  sync(sourceId: string): Promise<{
-    sourceId: string;
-    documents: number;
-    chunks: number;
-    status: "healthy" | "failed";
-    error?: string;
-    syncedAt: string;
-  }>;
+  sync(sourceId: string): Promise<SyncReport>;
 }

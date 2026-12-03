@@ -1,9 +1,22 @@
 /**
- * Seed fixture office identity + print how to hit the chat slice.
- * Postgres migrate is separate (`make migrate`); this slice uses in-memory + fixture KB.
+ * Seed demo office + handbook KB sanity check.
+ * Postgres migrate is separate (`make migrate`); default chat path uses fixture KB.
+ * Knowledge lane registry (upload/url) is available via /v1/.../knowledge/* routes.
  */
+import "./load-env.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { store } from "./store.js";
-import { FixtureRetriever } from "@ai-employee/foundation-knowledge";
+import {
+  FixtureRetriever,
+  KnowledgeSourceRegistry,
+  MemoryKnowledgeStore,
+  VectorRetriever,
+} from "@ai-employee/foundation-knowledge";
+import { ensureDemoOfficeInDb } from "./knowledge-runtime.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
   const retriever = new FixtureRetriever();
@@ -11,19 +24,81 @@ async function main() {
     k: 2,
   });
 
-  console.log("Demo office seeded (in-memory + fixture KB)");
+  console.log("Demo office seeded (in-memory + fixture handbook KB)");
   console.log(JSON.stringify(store.demo, null, 2));
   console.log(`Fixture KB hits for "office hours": ${hits.length}`);
+  if (hits.length < 1) {
+    throw new Error("fixture handbook returned zero hits for office hours");
+  }
   for (const h of hits) {
     console.log(`  - ${h.title}#${h.anchor ?? ""} score=${h.score.toFixed(2)}`);
   }
+
+  // Optional: persist demo tenant/office when KB_STORE=postgres + migrate done.
+  try {
+    await ensureDemoOfficeInDb();
+    if ((process.env.KB_STORE ?? "memory") === "postgres") {
+      console.log("Demo office upserted into Postgres");
+    }
+  } catch (err) {
+    console.warn(
+      "Postgres demo office seed skipped:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+
+  // Sanity-check upload ingest path without requiring Postgres.
+  const handbookPath = path.resolve(
+    here,
+    "../../../packages/foundation-knowledge/src/fixtures/handbook.json",
+  );
+  const handbook = JSON.parse(readFileSync(handbookPath, "utf8")) as Array<{
+    title: string;
+    chunks: Array<{ anchor?: string; text: string }>;
+  }>;
+  const md = handbook
+    .map((doc) => {
+      const sections = doc.chunks
+        .map((c) => `## ${c.anchor ?? "section"}\n${c.text}`)
+        .join("\n\n");
+      return `# ${doc.title}\n\n${sections}`;
+    })
+    .join("\n\n");
+
+  const mem = new MemoryKnowledgeStore();
+  const registry = new KnowledgeSourceRegistry({ store: mem });
+  const source = await registry.registerSource({
+    officeId: store.demo.officeId,
+    type: "upload",
+    config: {
+      title: "Office Handbook",
+      filename: "handbook.md",
+      content: md,
+    },
+  });
+  const report = await registry.sync(source.id);
+  const vectorHits = await new VectorRetriever({ store: mem }).search(
+    store.demo.officeId,
+    "office hours",
+    { k: 2 },
+  );
+  console.log(
+    `Upload ingest sync: status=${report.status} chunks=${report.chunks}; vector hits=${vectorHits.length}`,
+  );
+  if (report.status !== "healthy" || vectorHits.length < 1) {
+    throw new Error("handbook upload ingest failed");
+  }
+
+  console.log("\nNext:");
+  console.log("  pnpm --filter @ai-employee/api dev");
+  console.log("  pnpm --filter @ai-employee/portal dev");
+  console.log("  pnpm --filter @ai-employee/worker dev   # optional stub");
+  console.log("  make smoke                              # happy-path assertions");
   console.log("\nTry:");
   console.log(
     `  curl -s -X POST http://localhost:3001/v1/offices/${store.demo.officeId}/chat \\`,
   );
-  console.log(
-    `    -H 'content-type: application/json' \\`,
-  );
+  console.log(`    -H 'content-type: application/json' \\`);
   console.log(
     `    -d '{"message":"What are your office hours?"}' | jq .`,
   );

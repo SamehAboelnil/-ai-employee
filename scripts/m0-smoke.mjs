@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+/**
+ * M0 local smoke — grounded FAQ, refuse, HITL takeover in audit.
+ * Uses mock LLM + fixture KB; no real AWS.
+ *
+ * Usage:
+ *   pnpm smoke                 # starts API child process
+ *   SMOKE_EXTERNAL_API=1 pnpm smoke   # hit already-running API
+ */
+import { spawn } from "node:child_process";
+import { config } from "dotenv";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, "..");
+config({ path: path.join(root, ".env") });
+
+const OFFICE =
+  process.env.DEMO_OFFICE_ID ?? "11111111-1111-4111-8111-111111111111";
+const PORT = Number(process.env.API_PORT ?? 3001);
+const BASE = process.env.SMOKE_API_BASE ?? `http://127.0.0.1:${PORT}`;
+const external = process.env.SMOKE_EXTERNAL_API === "1";
+
+function fail(msg, detail) {
+  console.error(`FAIL: ${msg}`);
+  if (detail !== undefined) console.error(detail);
+  process.exitCode = 1;
+}
+
+async function waitForHealth(ms = 30_000) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    try {
+      const res = await fetch(`${BASE}/healthz`);
+      if (res.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`API not healthy at ${BASE}/healthz within ${ms}ms`);
+}
+
+async function json(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`non-json (${res.status}): ${text.slice(0, 200)}`);
+  }
+}
+
+async function runChecks() {
+  console.log(`Smoke against ${BASE} (office=${OFFICE})`);
+
+  // 1) Grounded FAQ with citations
+  const grounded = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "What are your office hours?",
+        customerRef: "smoke-customer",
+      }),
+    }),
+  );
+  if (grounded.outcome !== "grounded") {
+    fail("expected grounded outcome", grounded);
+  } else if (!Array.isArray(grounded.citations) || grounded.citations.length < 1) {
+    fail("expected citations on grounded answer", grounded);
+  } else if (!String(grounded.reply ?? "").toLowerCase().includes("hour")) {
+    fail("grounded reply missing hours content", grounded.reply);
+  } else {
+    console.log(
+      `OK grounded — case=${grounded.caseId} citations=${grounded.citations.length}`,
+    );
+  }
+
+  const caseId = grounded.caseId;
+  if (!caseId) {
+    fail("missing caseId from grounded chat");
+    return;
+  }
+
+  // 2) Refuse path
+  const refused = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "What is the CEO sandwich preference xyzzy-unknown-42?",
+        caseId,
+        customerRef: "smoke-customer",
+      }),
+    }),
+  );
+  if (refused.outcome !== "refused" && refused.outcome !== "escalated") {
+    fail("expected refused or escalated outcome", refused);
+  } else {
+    console.log(`OK refuse/escalate — outcome=${refused.outcome}`);
+  }
+
+  // 3) One-click takeover visible in audit
+  const takeover = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/takeover`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actor: "office-admin" }),
+    }),
+  );
+  if (!takeover.ok) {
+    fail("takeover failed", takeover);
+  }
+
+  const audit = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`),
+  );
+  const types = (audit.events ?? []).map((e) => e.type);
+  if (!types.includes("hitl.takeover")) {
+    fail("audit missing hitl.takeover", types);
+  } else if (!types.includes("answer.grounded") && !types.includes("retrieve.executed")) {
+    // grounded path should have left audit crumbs; tolerate retrieve-only if naming differs
+    const hasGroundingSignal = types.some(
+      (t) =>
+        t === "answer.grounded" ||
+        t === "answer.refused" ||
+        t === "message.outbound" ||
+        t === "tool.completed",
+    );
+    if (!hasGroundingSignal) {
+      fail("audit missing grounding/outbound signals", types);
+    } else {
+      console.log(`OK takeover in audit — events=${types.join(",")}`);
+    }
+  } else {
+    console.log(`OK takeover in audit — events=${types.join(",")}`);
+  }
+
+  // 4) SMS stub webhook (no secrets) — second channel path
+  const sms = await json(
+    await fetch(`${BASE}/v1/webhooks/twilio`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        MessageSid: `SM-smoke-${Date.now()}`,
+        From: "+61400000999",
+        Body: "What are your office hours?",
+        OfficeId: OFFICE,
+      }),
+    }),
+  );
+  if (sms.deduped === true) {
+    fail("unexpected dedupe on unique MessageSid", sms);
+  } else if (!sms.ok) {
+    fail("sms webhook failed", sms);
+  } else if (sms.outcome && sms.outcome !== "grounded") {
+    fail("sms webhook expected grounded FAQ", sms);
+  } else {
+    console.log(
+      `OK sms webhook stub — outcome=${sms.outcome ?? "accepted"} case=${sms.caseId}`,
+    );
+  }
+
+  // 5) KB sources list (portal-compatible)
+  const kb = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/knowledge/sources`),
+  );
+  if (!Array.isArray(kb.sources) || kb.sources.length < 1) {
+    fail("knowledge sources empty", kb);
+  } else if (!kb.sources[0]?.filename) {
+    fail("knowledge source missing portal fields", kb.sources[0]);
+  } else {
+    console.log(`OK kb sources — ${kb.sources[0].filename}`);
+  }
+
+  if (process.exitCode) {
+    console.error("\nM0 smoke FAILED");
+  } else {
+    console.log("\nM0 smoke PASSED (mock LLM, fixture KB, stub SMS)");
+  }
+}
+
+async function main() {
+  let child;
+  if (!external) {
+    child = spawn(
+      "pnpm",
+      ["--filter", "@ai-employee/api", "exec", "tsx", "src/index.ts"],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          LLM_MODE: process.env.LLM_MODE ?? "mock",
+          KB_MODE: process.env.KB_MODE ?? "fixture",
+          KB_STORE: process.env.KB_STORE ?? "memory",
+          API_PORT: String(PORT),
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    child.stdout.on("data", (d) => {
+      if (process.env.SMOKE_VERBOSE === "1") process.stdout.write(d);
+    });
+    child.stderr.on("data", (d) => {
+      if (process.env.SMOKE_VERBOSE === "1") process.stderr.write(d);
+    });
+  }
+
+  try {
+    await waitForHealth();
+    await runChecks();
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  } finally {
+    if (child && !child.killed) {
+      child.kill("SIGTERM");
+      await new Promise((r) => setTimeout(r, 300));
+      if (!child.killed) child.kill("SIGKILL");
+    }
+  }
+}
+
+main();

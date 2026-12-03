@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
       turbo:
         specifier: ^2.3.3
         version: 2.11.13
@@ -44,6 +47,12 @@ importers:
       '@fastify/cors':
         specifier: ^10.0.1
         version: 10.1.0
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@types/react@19.3.3)(postgres@3.4.10)(react@19.3.1)
       fastify:
         specifier: ^5.2.0
         version: 5.12.8
@@ -91,6 +100,9 @@ importers:
       '@ai-employee/foundation-db':
         specifier: workspace:*
         version: link:../../packages/foundation-db
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
@@ -180,6 +192,9 @@ importers:
 
   packages/foundation-db:
     dependencies:
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
       drizzle-orm:
         specifier: ^0.38.3
         version: 0.38.4(@types/react@19.3.3)(postgres@3.4.10)(react@19.3.1)
@@ -205,10 +220,19 @@ importers:
       '@ai-employee/foundation-contracts':
         specifier: workspace:*
         version: link:../foundation-contracts
+      '@ai-employee/foundation-db':
+        specifier: workspace:*
+        version: link:../foundation-db
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@types/react@19.3.3)(postgres@3.4.10)(react@19.3.1)
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.7
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -1259,6 +1283,11 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
+
+  dotenv@18.0.10:
+    resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
+    engines: {node: '>=12'}
+    hasBin: true
 
   drizzle-kit@0.30.6:
     resolution: {integrity: sha512-U4wWit0fyZuGuP7iNmRleQyK2V8wCuv57vf5l3MnG4z4fzNTjY/U13M8owyQ5RavqvqxBifWORaR3wIUzlN64g==}
@@ -2632,6 +2661,8 @@ snapshots:
   dequal@2.0.3: {}
 
   detect-libc@2.1.2: {}
+
+  dotenv@18.0.10: {}
 
   drizzle-kit@0.30.6:
     dependencies:

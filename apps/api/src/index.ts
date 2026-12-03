@@ -1,6 +1,8 @@
+import "./load-env.js";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { chatRoutes } from "./routes/chat.js";
+import { knowledgeRoutes } from "./routes/knowledge.js";
 import { officeRoutes } from "./routes/office.js";
 import { webhookRoutes } from "./routes/webhooks.js";
 import { store } from "./store.js";
@@ -34,14 +36,18 @@ async function main() {
   await app.register(chatRoutes);
   await app.register(officeRoutes);
   await app.register(webhookRoutes);
+  await app.register(knowledgeRoutes);
 
   await app.listen({ port, host });
   app.log.info(
     {
       officeId: store.demo.officeId,
       employee: store.demo.employeeName,
+      kbMode: process.env.KB_MODE ?? "fixture",
+      kbStore: process.env.KB_STORE ?? "memory",
+      llmMode: process.env.LLM_MODE ?? "mock",
     },
-    "AI Employee API ready (Foundation M0 channels + portal)",
+    "AI Employee API ready (Foundation M0 local)",
   );
 }
 

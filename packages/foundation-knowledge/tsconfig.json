@@ -6,5 +6,9 @@
     "composite": true
   },
   "include": ["src/**/*.ts", "src/**/*.json"],
-  "references": [{ "path": "../foundation-contracts" }]
+  "exclude": ["src/**/*.test.ts"],
+  "references": [
+    { "path": "../foundation-contracts" },
+    { "path": "../foundation-db" }
+  ]
 }

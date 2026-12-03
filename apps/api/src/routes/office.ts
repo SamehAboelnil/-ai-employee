@@ -1,6 +1,5 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { audit } from "../app-context.js";
 import { store } from "../store.js";
 
 const EmployeePutSchema = z.object({
@@ -65,54 +64,7 @@ export async function officeRoutes(app: FastifyInstance) {
     },
   );
 
-  app.get<{ Params: { officeId: string } }>(
-    "/v1/offices/:officeId/knowledge/sources",
-    async (req, reply) => {
-      if (!assertOffice(req.params.officeId)) {
-        return reply.code(403).send({ error: "office_forbidden" });
-      }
-      return { sources: [store.kb] };
-    },
-  );
-
-  app.get<{ Params: { officeId: string; id: string } }>(
-    "/v1/offices/:officeId/knowledge/sources/:id",
-    async (req, reply) => {
-      if (!assertOffice(req.params.officeId)) {
-        return reply.code(403).send({ error: "office_forbidden" });
-      }
-      if (req.params.id !== store.kb.id) {
-        return reply.code(404).send({ error: "not_found" });
-      }
-      return store.kb;
-    },
-  );
-
-  app.post<{ Params: { officeId: string; id: string } }>(
-    "/v1/offices/:officeId/knowledge/sources/:id/sync",
-    async (req, reply) => {
-      if (!assertOffice(req.params.officeId)) {
-        return reply.code(403).send({ error: "office_forbidden" });
-      }
-      if (req.params.id !== store.kb.id) {
-        return reply.code(404).send({ error: "not_found" });
-      }
-      await audit.append({
-        officeId: req.params.officeId,
-        actor: "office-admin",
-        type: "kb.sync.started",
-        payload: { sourceId: store.kb.id },
-      });
-      const kb = store.markSynced();
-      await audit.append({
-        officeId: req.params.officeId,
-        actor: "office-admin",
-        type: "kb.sync.completed",
-        payload: { sourceId: store.kb.id, indexed: kb.chunkCount },
-      });
-      return { ok: true, source: kb };
-    },
-  );
+  // Knowledge routes live in routes/knowledge.ts (registry + demo handbook).
 
   app.get<{ Params: { officeId: string } }>(
     "/v1/offices/:officeId/cases",
