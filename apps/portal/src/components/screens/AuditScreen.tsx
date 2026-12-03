@@ -29,6 +29,9 @@ const LABEL: Record<string, string> = {
   "tool.completed": "tool.completed",
   "kb.sync.started": "kb.sync.started",
   "kb.sync.completed": "kb.sync.completed",
+  "kb.draft.created": "kb.draft.created",
+  "kb.draft.approved": "kb.draft.approved",
+  "kb.draft.synced": "kb.draft.synced",
 };
 
 export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {

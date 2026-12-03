@@ -1,4 +1,5 @@
 import type { CaseState } from "@ai-employee/foundation-agent";
+import type { PolicyDraft } from "@ai-employee/foundation-contracts";
 
 export type MessageRow = {
   id: string;
@@ -126,6 +127,42 @@ export interface RuntimeStore {
   ): Promise<EmployeeConfig>;
 
   markSynced(): Promise<KbSourceState>;
+
+  /**
+   * Boss HITL → KB draft store (in-memory for M0 thin slice).
+   * Drafts are never knowledge until approve + sync.
+   */
+  createPolicyDraft(
+    draft: Omit<PolicyDraft, "id" | "createdAt" | "status"> & {
+      id?: string;
+      status?: PolicyDraft["status"];
+      createdAt?: string;
+    },
+  ): Promise<PolicyDraft>;
+  listPolicyDrafts(
+    officeId: string,
+    opts?: { status?: PolicyDraft["status"] },
+  ): Promise<PolicyDraft[]>;
+  getPolicyDraft(
+    officeId: string,
+    draftId: string,
+  ): Promise<PolicyDraft | null>;
+  updatePolicyDraft(
+    officeId: string,
+    draftId: string,
+    patch: Partial<
+      Pick<
+        PolicyDraft,
+        | "status"
+        | "approvedBy"
+        | "approvedAt"
+        | "syncedAt"
+        | "knowledgeSourceId"
+        | "title"
+        | "body"
+      >
+    >,
+  ): Promise<PolicyDraft | null>;
 }
 
 export function demoIdsFromEnv(env: NodeJS.ProcessEnv = process.env): DemoOffice {

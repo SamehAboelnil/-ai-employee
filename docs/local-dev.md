@@ -146,6 +146,31 @@ curl -s -H 'x-ai-employee-role: office_admin' \
   "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 ```
 
+### C2. Save as policy (HITL reply → KB draft → approve → sync)
+
+Boss corrections do **not** silently retrain the employee. Promote an outbound human reply to a draft, then explicitly approve on KB Sync:
+
+1. **Live** (while taken over) → **Reply as human** → **Send as human** → **Save as policy** on that bubble
+2. **KB Sync** → **Policy drafts** → **Approve & sync**
+3. **Audit** → `kb.draft.created` → `kb.draft.approved` → `kb.draft.synced` (+ `kb.sync.*`)
+
+```bash
+CASE=<caseId>
+# after takeover + human message (message id from case payload):
+MSG=<messageId>
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/policy-drafts" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
+  -d "{\"caseId\":\"$CASE\",\"messageId\":\"$MSG\",\"title\":\"Bond interest refunds\"}" | jq .
+DRAFT=<draftId>
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/policy-drafts/$DRAFT/approve" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
+  -d '{"actor":"office-admin"}' | jq .
+```
+
+Synced drafts become an **upload** knowledge source. Chat still uses fixture KB unless `KB_MODE=vector`.
+
 ### D. SMS / email stubs (second channel; no vendor secrets)
 
 When `WEBHOOK_SECRET` / `TWILIO_AUTH_TOKEN` are unset, signatures are skipped (local stub mode). TrustPlane replay guard still dedupes by signature + `MessageSid` / `MessageID` when present.

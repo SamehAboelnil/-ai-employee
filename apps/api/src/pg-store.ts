@@ -11,6 +11,7 @@ import {
   messages,
   type Db,
 } from "@ai-employee/foundation-db";
+import type { PolicyDraft } from "@ai-employee/foundation-contracts";
 import type {
   CaseRow,
   DemoOffice,
@@ -94,6 +95,8 @@ export class PostgresRuntimeStore implements RuntimeStore {
   demo: DemoOffice;
   employee: EmployeeConfig;
   kb: KbSourceState;
+  /** M0 thin slice: policy drafts stay process-local (same as fixture KB chrome). */
+  private policyDrafts = new Map<string, PolicyDraft>();
   private db: Db;
 
   constructor(connectionString?: string) {
@@ -493,5 +496,68 @@ export class PostgresRuntimeStore implements RuntimeStore {
     });
 
     return this.kb;
+  }
+
+  async createPolicyDraft(
+    draft: Omit<PolicyDraft, "id" | "createdAt" | "status"> & {
+      id?: string;
+      status?: PolicyDraft["status"];
+      createdAt?: string;
+    },
+  ): Promise<PolicyDraft> {
+    const row: PolicyDraft = {
+      ...draft,
+      kind: draft.kind ?? "kb_article",
+      id: draft.id ?? randomUUID(),
+      status: draft.status ?? "draft",
+      createdAt: draft.createdAt ?? new Date().toISOString(),
+    };
+    this.policyDrafts.set(row.id, row);
+    return row;
+  }
+
+  async listPolicyDrafts(
+    officeId: string,
+    opts?: { status?: PolicyDraft["status"] },
+  ): Promise<PolicyDraft[]> {
+    return [...this.policyDrafts.values()]
+      .filter(
+        (d) =>
+          d.officeId === officeId &&
+          (opts?.status ? d.status === opts.status : true),
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async getPolicyDraft(
+    officeId: string,
+    draftId: string,
+  ): Promise<PolicyDraft | null> {
+    const row = this.policyDrafts.get(draftId);
+    if (!row || row.officeId !== officeId) return null;
+    return row;
+  }
+
+  async updatePolicyDraft(
+    officeId: string,
+    draftId: string,
+    patch: Partial<
+      Pick<
+        PolicyDraft,
+        | "status"
+        | "approvedBy"
+        | "approvedAt"
+        | "syncedAt"
+        | "knowledgeSourceId"
+        | "title"
+        | "body"
+      >
+    >,
+  ): Promise<PolicyDraft | null> {
+    const row = await this.getPolicyDraft(officeId, draftId);
+    if (!row) return null;
+    const next = { ...row, ...patch };
+    this.policyDrafts.set(draftId, next);
+    return next;
   }
 }

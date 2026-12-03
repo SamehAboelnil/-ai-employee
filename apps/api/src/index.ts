@@ -7,6 +7,7 @@ import { chatRoutes } from "./routes/chat.js";
 import { knowledgeRoutes } from "./routes/knowledge.js";
 import { officeRoutes } from "./routes/office.js";
 import { packRoutes } from "./routes/packs.js";
+import { policyDraftRoutes } from "./routes/policy-drafts.js";
 import { webhookRoutes } from "./routes/webhooks.js";
 import { store } from "./store.js";
 
@@ -60,6 +61,7 @@ async function main() {
   await app.register(agentToolsRoutes);
   await app.register(webhookRoutes);
   await app.register(knowledgeRoutes);
+  await app.register(policyDraftRoutes);
 
   await app.listen({ port, host });
   app.log.info(
