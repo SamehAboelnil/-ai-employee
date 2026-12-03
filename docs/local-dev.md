@@ -46,6 +46,7 @@ pnpm --filter @ai-employee/portal dev    # :3000
 | --- | --- |
 | Portal | http://localhost:3000 |
 | API health | http://localhost:3001/healthz |
+| Worker health | http://localhost:3002/healthz |
 | Mailpit | http://localhost:8025 |
 | S3 mock | http://localhost:9090 (adobe/s3mock; unused by chat path) |
 

@@ -241,6 +241,90 @@ export async function fetchActivity(
   );
 }
 
+/**
+ * Subscribe to Live agent activity via SSE (fetch stream + auth headers).
+ * Falls back to caller-owned polling if the stream cannot start.
+ */
+export function subscribeActivityStream(
+  caseId: string,
+  handlers: {
+    onSnapshot: (events: ActivityEvent[]) => void;
+    onEvent?: (event: ActivityEvent) => void;
+    onError?: (err: unknown) => void;
+  },
+): () => void {
+  const ac = new AbortController();
+  const url = `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/activity/stream`;
+
+  void (async () => {
+    try {
+      const res = await fetch(
+        url,
+        withAuth({
+          signal: ac.signal,
+          headers: { Accept: "text/event-stream" },
+        }),
+      );
+      if (!res.ok || !res.body) {
+        throw new Error(`sse_http_${res.status}`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split("\n\n");
+        buffer = chunks.pop() ?? "";
+        for (const chunk of chunks) {
+          const lines = chunk.split("\n");
+          let eventName = "message";
+          const dataLines: string[] = [];
+          for (const line of lines) {
+            if (line.startsWith("event:")) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (!dataLines.length) continue;
+          let payload: unknown;
+          try {
+            payload = JSON.parse(dataLines.join("\n"));
+          } catch {
+            continue;
+          }
+          if (eventName === "snapshot") {
+            const events =
+              payload &&
+              typeof payload === "object" &&
+              Array.isArray((payload as { events?: unknown }).events)
+                ? ((payload as { events: ActivityEvent[] }).events)
+                : [];
+            handlers.onSnapshot(events);
+          } else if (eventName === "activity") {
+            const event =
+              payload &&
+              typeof payload === "object" &&
+              (payload as { event?: ActivityEvent }).event
+                ? (payload as { event: ActivityEvent }).event
+                : null;
+            if (event) handlers.onEvent?.(event);
+          } else if (eventName === "error") {
+            handlers.onError?.(payload);
+          }
+        }
+      }
+    } catch (err) {
+      if (ac.signal.aborted) return;
+      handlers.onError?.(err);
+    }
+  })();
+
+  return () => ac.abort();
+}
+
 export async function fetchAudit(
   caseId: string,
 ): Promise<{ events: AuditEvent[] }> {
@@ -256,6 +340,19 @@ export async function takeover(caseId: string, actor = "ops") {
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/takeover`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actor }),
+      }),
+    ),
+  );
+}
+
+export async function releaseCase(caseId: string, actor = "ops") {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/release`,
       withAuth({
         method: "POST",
         headers: { "content-type": "application/json" },

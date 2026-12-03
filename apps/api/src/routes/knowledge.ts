@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import {
   RegisterKnowledgeSourceSchema,
   KnowledgeSourceTypeSchema,
+  UploadSourceConfigSchema,
+  UrlSourceConfigSchema,
 } from "@ai-employee/foundation-contracts";
 import { z } from "zod";
 import { actorFromAuth, requireAuth } from "../auth.js";
@@ -34,6 +36,8 @@ function portalShapeFromHealth(args: {
     typeof args.config.spaceKey === "string" ? args.config.spaceKey : undefined;
   const folderId =
     typeof args.config.folderId === "string" ? args.config.folderId : undefined;
+  const url =
+    typeof args.config.url === "string" ? args.config.url : undefined;
   const filename =
     typeof args.config.filename === "string"
       ? args.config.filename
@@ -43,7 +47,11 @@ function portalShapeFromHealth(args: {
           ? `Confluence · ${spaceKey}`
           : folderId
             ? `Google Drive · ${folderId}`
-            : `source-${args.id.slice(0, 8)}`;
+            : url
+              ? `URL · ${url}`
+              : args.type === "upload"
+                ? `Upload · ${args.id.slice(0, 8)}`
+                : `source-${args.id.slice(0, 8)}`;
   return {
     id: args.id,
     filename,
@@ -104,6 +112,28 @@ export async function knowledgeRoutes(app: FastifyInstance) {
         error: "unsupported_type",
         message: "Supported: upload, url, confluence, google_drive",
       });
+    }
+
+    if (parsed.data.type === "upload") {
+      const cfg = UploadSourceConfigSchema.safeParse(parsed.data.config);
+      if (!cfg.success) {
+        return reply.code(400).send({
+          error: "invalid_config",
+          message: "upload requires config.content (non-empty string)",
+          details: cfg.error.flatten(),
+        });
+      }
+    }
+
+    if (parsed.data.type === "url") {
+      const cfg = UrlSourceConfigSchema.safeParse(parsed.data.config);
+      if (!cfg.success) {
+        return reply.code(400).send({
+          error: "invalid_config",
+          message: "url requires config.url (http/https)",
+          details: cfg.error.flatten(),
+        });
+      }
     }
 
     if (parsed.data.type === "confluence") {

@@ -20,6 +20,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
+      # M1-F grounding gate — fixture KB + mock LLM (no Docker/AWS)
+      - run: pnpm eval
       # Happy path without Docker/AWS (mock LLM + fixture KB)
       - run: pnpm smoke
 

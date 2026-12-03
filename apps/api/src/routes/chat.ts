@@ -20,6 +20,11 @@ const HumanMessageSchema = z.object({
   actor: z.string().min(1).optional(),
 });
 
+function headerOrigin(origin: string | string[] | undefined): string | undefined {
+  if (typeof origin === "string" && origin.length > 0) return origin;
+  return undefined;
+}
+
 export async function chatRoutes(app: FastifyInstance) {
   app.post<{
     Params: { officeId: string };
@@ -161,6 +166,100 @@ export async function chatRoutes(app: FastifyInstance) {
     },
   );
 
+  /**
+   * Live agent activity SSE (portal Live panel).
+   * Snapshot first, then emit `activity` events as rows appear.
+   * Poll fallback remains on GET .../activity.
+   */
+  app.get<{
+    Params: { officeId: string; caseId: string };
+  }>(
+    "/v1/offices/:officeId/cases/:caseId/activity/stream",
+    { preHandler: requireAuth({ permissions: ["case.activity"] }) },
+    async (req, reply) => {
+      const { officeId, caseId } = req.params;
+      if (!store.loadCase(officeId, caseId)) {
+        return reply.code(404).send({ error: "not_found" });
+      }
+
+      reply.hijack();
+      const origin = headerOrigin(req.headers.origin);
+      reply.raw.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+        ...(origin
+          ? {
+              "Access-Control-Allow-Origin": origin,
+              "Access-Control-Allow-Credentials": "true",
+              Vary: "Origin",
+            }
+          : {}),
+      });
+
+      const writeEvent = (event: string, data: unknown) => {
+        reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(timer);
+        try {
+          reply.raw.end();
+        } catch {
+          // ignore
+        }
+      };
+
+      req.raw.on("close", close);
+
+      let knownIds = new Set<string>();
+      const pushSnapshot = async () => {
+        const events = await activity.list(officeId, caseId);
+        knownIds = new Set(
+          events
+            .map((e) => e.id)
+            .filter((id): id is string => typeof id === "string"),
+        );
+        writeEvent("snapshot", { events });
+      };
+
+      await pushSnapshot();
+      writeEvent("ready", { ok: true });
+
+      const timer = setInterval(() => {
+        void (async () => {
+          if (closed) return;
+          try {
+            if (!store.loadCase(officeId, caseId)) {
+              writeEvent("error", { error: "not_found" });
+              close();
+              return;
+            }
+            const events = await activity.list(officeId, caseId);
+            const fresh = events.filter(
+              (e) => typeof e.id === "string" && !knownIds.has(e.id),
+            );
+            for (const e of fresh) {
+              if (typeof e.id === "string") knownIds.add(e.id);
+              writeEvent("activity", { event: e });
+            }
+            // Heartbeat keeps proxies from idle-closing the stream.
+            writeEvent("ping", { at: new Date().toISOString() });
+          } catch (err) {
+            writeEvent("error", {
+              error: err instanceof Error ? err.message : String(err),
+            });
+            close();
+          }
+        })();
+      }, 1000);
+    },
+  );
+
   app.get<{
     Params: { officeId: string; caseId: string };
   }>(
@@ -204,6 +303,42 @@ export async function chatRoutes(app: FastifyInstance) {
         type: "agent.paused",
         statusLine: "Paused — human takeover",
         payload: { actor },
+      });
+      return { ok: true, case: row };
+    },
+  );
+
+  app.post<{
+    Params: { officeId: string; caseId: string };
+    Body: { actor?: string };
+  }>(
+    "/v1/offices/:officeId/cases/:caseId/release",
+    { preHandler: requireAuth({ permissions: ["case.takeover"] }) },
+    async (req, reply) => {
+      const { officeId, caseId } = req.params;
+      const actor = actorFromAuth(req.auth, req.body?.actor ?? "office-admin");
+      const existing = store.loadCase(officeId, caseId);
+      if (!existing) return reply.code(404).send({ error: "not_found" });
+      if (!existing.takenOverBy) {
+        return reply.code(409).send({ error: "case_not_taken_over" });
+      }
+      const row = store.release(officeId, caseId);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      await audit.append({
+        officeId,
+        caseId,
+        actor,
+        type: "hitl.release",
+        payload: { previousActor: existing.takenOverBy },
+      });
+      const { activity: activityWriter } = await import("../app-context.js");
+      await activityWriter.emit({
+        officeId,
+        caseId,
+        turnId: "00000000-0000-4000-8000-000000000000",
+        type: "agent.listening",
+        statusLine: "Listening",
+        payload: { releasedBy: actor },
       });
       return { ok: true, case: row };
     },
