@@ -24,7 +24,12 @@ export function createChannelRegistry(
       defaultOfficeId: opts.defaultOfficeId,
       stub: opts.stub ?? true,
     }),
-    whatsapp: new WhatsAppChannelAdapter(),
+    whatsapp: new WhatsAppChannelAdapter({
+      defaultOfficeId: opts.defaultOfficeId,
+      // Spike: always stub until WHATSAPP_* credentials are intentionally wired.
+      mode: "stub",
+      provider: "twilio-whatsapp",
+    }),
   };
 }
 
