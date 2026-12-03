@@ -16,6 +16,11 @@ Foundation staging scaffold for **SamehAboelnil/-ai-employee**. No Property/PMS.
 
 Local app work still uses **Docker Compose** (`infra/compose`). Apply this stack before an external AU pilot — not required to code M0 locally.
 
+**Full runbook:** [docs/staging-deploy.md](../../docs/staging-deploy.md) (IAM, secret names, Bedrock IDs, smoke, destroy).  
+**Vars example:** `staging.tfvars.example` (copy to gitignored `staging.tfvars`).
+
+> **Do not apply without AWS credentials** for the target account. CI only runs fmt/validate.
+
 ## Prerequisites (plan / apply only)
 
 1. AWS account with rights in `ap-southeast-2`
@@ -32,14 +37,14 @@ aws sts get-caller-identity
 ```bash
 cd infra/terraform
 
-# Optional: copy example vars
-cp terraform.tfvars.example terraform.tfvars
+# Preferred: staging-specific example (also terraform.tfvars.example exists)
+cp staging.tfvars.example staging.tfvars
 
 # Init (local state by default)
 terraform init
 
-# Review
-terraform plan -out=tfplan
+# Review — stop if aws sts get-caller-identity fails
+terraform plan -var-file=staging.tfvars -out=tfplan
 
 # Apply when ready (creates billable resources: NAT, RDS, ALB, Fargate…)
 terraform apply tfplan

@@ -1,0 +1,52 @@
+# AU staging tfvars — SAFE PLACEHOLDERS ONLY.
+# Copy to staging.tfvars (gitignored) before plan/apply:
+#   cp staging.tfvars.example staging.tfvars
+#
+# DO NOT terraform apply without real AWS credentials for the target account.
+# CI never loads this file; fmt/validate only.
+
+aws_region  = "ap-southeast-2"
+environment = "staging"
+name_prefix = "ai-employee"
+
+# Network
+vpc_cidr           = "10.40.0.0/16"
+az_count           = 2
+enable_nat_gateway = true
+
+# RDS Postgres 16 (pgvector: CREATE EXTENSION after apply — see docs/staging-deploy.md)
+db_name                 = "ai_employee"
+db_username             = "ai_employee"
+db_instance_class       = "db.t4g.medium"
+db_allocated_storage_gb = 50
+db_multi_az             = false
+
+# ECS task sizing (Fargate)
+api_cpu             = 512
+api_memory          = 1024
+api_desired_count   = 1
+worker_cpu          = 512
+worker_memory       = 1024
+worker_desired_count = 1
+portal_cpu          = 512
+portal_memory       = 1024
+portal_desired_count = 1
+
+# Container images — placeholders until ECR publishes real images.
+# Replace ACCOUNT_ID with the AWS account id (12 digits).
+container_image_api    = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+container_image_worker = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+container_image_portal = "public.ecr.aws/docker/library/node:22-bookworm-slim"
+# container_image_api    = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-api:latest"
+# container_image_worker = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-worker:latest"
+# container_image_portal = "ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/ai-employee-portal:latest"
+
+# Optional HTTPS — ACM certificate must be in ap-southeast-2.
+# Empty = HTTP-only staging ALB on :80.
+acm_certificate_arn = ""
+# acm_certificate_arn = "arn:aws:acm:ap-southeast-2:ACCOUNT_ID:certificate/CERTIFICATE_ID"
+
+# Bedrock model IDs (Sydney / ap-southeast-2). Confirm availability in the account
+# (Bedrock model access) before expecting live LLM calls.
+bedrock_chat_model_id  = "anthropic.claude-3-5-sonnet-20241022-v2:0"
+bedrock_embed_model_id = "amazon.titan-embed-text-v2:0"
