@@ -139,7 +139,7 @@ export function HireScreen({ onSaved }: Props) {
           {(
             [
               ["portal", "Portal chat"],
-              ["sms", "SMS sandbox"],
+              ["sms", "SMS"],
               ["email", "Email"],
               ["whatsapp", "WhatsApp"],
             ] as const
@@ -152,7 +152,19 @@ export function HireScreen({ onSaved }: Props) {
                   : status === "connected"
                     ? "WhatsApp"
                     : "WhatsApp (spike)"
-                : label;
+                : key === "sms"
+                  ? status === "sandbox"
+                    ? "SMS (sandbox)"
+                    : status === "connected"
+                      ? "SMS"
+                      : "SMS (stub)"
+                  : key === "email"
+                    ? status === "mailpit"
+                      ? "Email (Mailpit)"
+                      : status === "connected"
+                        ? "Email"
+                        : "Email (stub)"
+                    : label;
             return (
               <div className="connect-row" key={key}>
                 <span>{displayLabel}</span>

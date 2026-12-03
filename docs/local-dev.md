@@ -92,19 +92,32 @@ curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 
 ### D. SMS / email stubs (second channel; no vendor secrets)
 
-When `WEBHOOK_SECRET` is unset, signatures are skipped (local stub mode).
+When `WEBHOOK_SECRET` / `TWILIO_AUTH_TOKEN` are unset, signatures are skipped (local stub mode). TrustPlane replay guard still dedupes by signature + `MessageSid` / `MessageID` when present.
 
 ```bash
+OFFICE=11111111-1111-4111-8111-111111111111
+
+# JSON inject (Twilio SMS)
 curl -s -X POST "http://localhost:3001/v1/webhooks/twilio" \
   -H 'content-type: application/json' \
   -d "{\"MessageSid\":\"SM-local-1\",\"From\":\"+61400000000\",\"Body\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}" | jq .
 
+# Form-urlencoded inject (same adapter)
+curl -s -X POST "http://localhost:3001/v1/webhooks/sms" \
+  -H 'content-type: application/x-www-form-urlencoded' \
+  --data-urlencode "MessageSid=SM-local-form-1" \
+  --data-urlencode "From=+61400000000" \
+  --data-urlencode "To=+61411111111" \
+  --data-urlencode "Body=What are your office hours?" \
+  --data-urlencode "OfficeId=$OFFICE" | jq .
+
+# Postmark-shaped email inject
 curl -s -X POST "http://localhost:3001/v1/webhooks/postmark" \
   -H 'content-type: application/json' \
-  -d "{\"MessageID\":\"pm-local-1\",\"From\":\"maya@example.com\",\"TextBody\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}" | jq .
+  -d "{\"MessageID\":\"pm-local-1\",\"From\":\"maya@example.com\",\"Subject\":\"Hours\",\"TextBody\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}" | jq .
 ```
 
-Outbound SMS/email adapters log stub sends (no Twilio/Postmark/SES calls without secrets).
+Outbound: SMS/email **stub** when `SMS_MODE`/`EMAIL_MODE` stay at defaults without Twilio SMS / SMTP send paths. Hire → **Save & sync** shows SMS/email **stub**.
 
 ### E. Twilio WhatsApp sandbox (optional)
 
@@ -161,6 +174,52 @@ curl -s -X POST "http://localhost:3001/v1/webhooks/twilio-whatsapp" \
 
 Hire → **Save & sync** marks WhatsApp **sandbox** when all three `TWILIO_*` vars are present, else **stub**. Do not claim a customer production number until WABA + templates are live (`WHATSAPP_MODE=live` → Hire **connected**).
 
+### F. Twilio SMS sandbox (optional)
+
+Shares `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` with WhatsApp. Needs a Twilio SMS-capable from-number.
+
+1. **Fill env** (`.env`):
+
+```bash
+SMS_MODE=sandbox
+TWILIO_ACCOUNT_SID=ACxxxxxxxx
+TWILIO_AUTH_TOKEN=your_auth_token
+TWILIO_SMS_FROM=+61400000000
+PUBLIC_WEBHOOK_BASE_URL=https://YOUR_SUBDOMAIN.ngrok-free.app
+```
+
+2. **Tunnel** (same as §E) and point Twilio Messaging webhook to:
+
+```text
+https://YOUR_SUBDOMAIN.ngrok-free.app/v1/webhooks/twilio
+```
+
+Alias paths `/v1/webhooks/sms` also resolve. Signature verify uses TrustPlane `verifyTwilioRequest` when `TWILIO_AUTH_TOKEN` is set (optional `X-Twilio-Timestamp` skew).
+
+3. **Unsigned local inject** — omit `TWILIO_AUTH_TOKEN` or leave secrets unset (see §D).
+
+Hire → **Save & sync**: SMS **sandbox** when SID + token + `TWILIO_SMS_FROM` (or `TWILIO_FROM`) are set; **connected** only if `SMS_MODE=live`.
+
+### G. Email via Mailpit (local SMTP)
+
+Compose already runs **Mailpit** (`:1025` SMTP, `:8025` UI).
+
+1. **Fill env** (`.env`):
+
+```bash
+EMAIL_MODE=smtp
+EMAIL_PROVIDER=postmark
+EMAIL_FROM=alex@northside.example
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+```
+
+2. Restart the API. Inbound webhook stays Postmark/SES-**shaped** JSON at `/v1/webhooks/postmark` (HMAC via `WEBHOOK_SECRET` / `POSTMARK_WEBHOOK_SECRET` when set). Outbound agent replies use plain SMTP → Mailpit.
+
+3. Trigger an email-channel turn (webhook inject from §D, or Hire connect + case on email). Open http://localhost:8025 and confirm the outbound message.
+
+Postmark (`POSTMARK_SERVER_TOKEN`) / SES (`SES_FROM`, `AWS_SES_REGION`) env names are reserved; send returns `*_not_wired` until those providers are implemented. Hire shows **mailpit** for `EMAIL_MODE=smtp`, **connected** only when postmark/ses mode + tokens are present.
+
 ## Automated smoke (no AWS)
 
 ```bash
@@ -192,8 +251,8 @@ Full details: **[docs/evals.md](./evals.md)**.
 | Chat KB | Fixture handbook (`KB_MODE=fixture`) |
 | KB store | In-memory (`KB_STORE=memory`); set `postgres` after migrate for pgvector |
 | Confluence | `CONFLUENCE_MODE=mock` fixture space; live needs BASE_URL + EMAIL + API_TOKEN |
-| SMS | Twilio-shaped webhook + stub send |
-| Email | Postmark-shaped webhook + stub send |
+| SMS | Twilio webhook + stub send; sandbox when `TWILIO_*` + `SMS_MODE` (see §F) |
+| Email | Postmark/SES-shaped webhook; stub or SMTP→Mailpit (see §G) |
 | WhatsApp | Stub unless `TWILIO_*` + `WHATSAPP_MODE=sandbox` (see §E) |
 | Auth | Demo role switcher (Clerk/Auth0 later) |
 | Worker | Outbox poll stub (idle) |

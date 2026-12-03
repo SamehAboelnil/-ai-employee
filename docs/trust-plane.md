@@ -21,9 +21,11 @@ Env anchors: `AWS_REGION`, `BEDROCK_REGION`, `S3_REGION` — all default `ap-sou
 | `DATABASE_URL` | Postgres | Compose | Secrets Manager / SSM |
 | `WEBHOOK_SECRET` | HMAC for Postmark / generic webhooks | `.env` optional | SM |
 | `TWILIO_AUTH_TOKEN` | Twilio request signature (SMS + WA) | unset = skip verify | SM |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_WHATSAPP_FROM` | Send path | stub when unset | SM |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_SMS_FROM` / `TWILIO_WHATSAPP_FROM` | Send path | stub when unset | SM |
 | `TWILIO_WEBHOOK_SECRET` | Alt HMAC if not using Twilio sig | optional | SM |
 | `POSTMARK_WEBHOOK_SECRET` | Email webhook HMAC | optional | SM |
+| `POSTMARK_SERVER_TOKEN` | Postmark send (not wired yet) | unset | SM |
+| `SMTP_HOST` / `SMTP_PORT` / `EMAIL_FROM` | Local Mailpit outbound | Compose `:1025` | n/a locally |
 | `PUBLIC_WEBHOOK_BASE_URL` | Absolute URL Twilio signed | ngrok for sandbox | ALB HTTPS |
 | `ANTHROPIC_API_KEY` | Non-AU fallback only | never required | SM + flag |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Local S3 mock | test/test | IAM role in AWS |
