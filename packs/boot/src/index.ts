@@ -1,0 +1,11 @@
+import { registerPropertyOfficePack } from "@ai-employee/pack-property-office";
+import type { PackRegistration } from "@ai-employee/foundation-contracts";
+
+/**
+ * Register enabled vertical packs into the Foundation registry.
+ * Apps import this package (not individual verticals) so foundation paths
+ * stay free of vertical domain terms under check:forbidden.
+ */
+export function registerEnabledPacks(): PackRegistration[] {
+  return [registerPropertyOfficePack({ enabled: true })];
+}

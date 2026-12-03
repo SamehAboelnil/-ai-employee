@@ -124,6 +124,69 @@ async function runChecks() {
     console.log("OK customer hire forbidden");
   }
 
+  // 0b) Pack registry — hire-safe list + select (no systemClients / secrets)
+  const packsRes = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/packs`, {
+      headers: roleHeaders("office_admin"),
+    }),
+  );
+  const packs = Array.isArray(packsRes.packs) ? packsRes.packs : [];
+  if (packs.length < 1) {
+    fail("expected at least one registered pack", packsRes);
+  } else if (!packs[0]?.id || !packs[0]?.name || !packs[0]?.defaultJobScope) {
+    fail("pack hire view missing id/name/defaultJobScope", packs[0]);
+  } else if (
+    packs.some(
+      (p) =>
+        p &&
+        typeof p === "object" &&
+        Object.prototype.hasOwnProperty.call(p, "systemClients"),
+    )
+  ) {
+    fail("pack hire view must omit systemClients", packs);
+  } else {
+    console.log(`OK packs list — n=${packs.length} id=${packs[0].id}`);
+  }
+
+  const hirePackId = packs[0]?.id;
+  if (hirePackId) {
+    const hired = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({
+          packId: hirePackId,
+          jobScope: packs[0].defaultJobScope,
+        }),
+      }),
+    );
+    if (hired.employee?.packId !== hirePackId) {
+      fail("employee packId not persisted", hired);
+    } else {
+      console.log(`OK hire selected pack=${hirePackId}`);
+    }
+
+    // Clear pack selection (Foundation handbook-only)
+    const cleared = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("office_admin"),
+        },
+        body: JSON.stringify({ packId: null }),
+      }),
+    );
+    if (cleared.employee?.packId != null) {
+      fail("expected packId null after clear", cleared);
+    } else {
+      console.log("OK hire cleared pack (foundation)");
+    }
+  }
+
   // 1) Grounded FAQ with citations
   const grounded = await json(
     await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {

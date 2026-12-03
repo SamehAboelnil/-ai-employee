@@ -16,12 +16,49 @@ export const PackRegistrationSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   enabled: z.boolean(),
+  /** Short hire UI blurb — portal renders this instead of hardcoding vertical copy. */
+  description: z.string().optional(),
+  /** Suggested job scope text when this pack is selected at hire. */
+  defaultJobScope: z.string().optional(),
   /** Domain tools — opaque to Foundation; packs own validation. */
   tools: z.array(PackToolSpecSchema).optional(),
-  /** SOR connectors — opaque; vertical owns concrete types. */
+  /** SOR connectors — opaque; vertical owns concrete types. Never send secrets to portal. */
   systemClients: z.record(z.unknown()).optional(),
 });
 export type PackRegistration = z.infer<typeof PackRegistrationSchema>;
+
+/**
+ * Hire-safe pack view for portal / public API.
+ * Omits `systemClients` so connector config and future secrets never leave the API.
+ */
+export const PackHireViewSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  enabled: z.boolean(),
+  description: z.string(),
+  defaultJobScope: z.string(),
+  tools: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string(),
+    }),
+  ),
+});
+export type PackHireView = z.infer<typeof PackHireViewSchema>;
+
+export function toPackHireView(pack: PackRegistration): PackHireView {
+  return PackHireViewSchema.parse({
+    id: pack.id,
+    name: pack.name,
+    enabled: pack.enabled,
+    description: pack.description ?? "",
+    defaultJobScope: pack.defaultJobScope ?? "",
+    tools: (pack.tools ?? []).map((t) => ({
+      name: t.name,
+      description: t.description,
+    })),
+  });
+}
 
 /** @deprecated Prefer loadPacks(); kept for callers that expect a const empty list. */
 export const EMPTY_PACKS: PackRegistration[] = [];
@@ -45,6 +82,17 @@ export function registerPack(pack: PackRegistration): PackRegistration {
 
 export function loadPacks(): PackRegistration[] {
   return registry.slice();
+}
+
+/** Enabled packs only, as hire-safe views (no systemClients). */
+export function listPackHireViews(): PackHireView[] {
+  return loadPacks()
+    .filter((p) => p.enabled)
+    .map(toPackHireView);
+}
+
+export function getPack(id: string): PackRegistration | undefined {
+  return registry.find((p) => p.id === id);
 }
 
 /** Test helper — clear the in-process registry. */

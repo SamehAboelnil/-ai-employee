@@ -153,7 +153,7 @@ export class MemoryRuntimeStore implements RuntimeStore {
   }
 
   async updateEmployee(
-    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope">>,
+    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope" | "packId">>,
   ): Promise<EmployeeConfig> {
     if (patch.name) {
       this.employee.name = patch.name;
@@ -161,6 +161,7 @@ export class MemoryRuntimeStore implements RuntimeStore {
       this.demo.employeeName = patch.name;
     }
     if (patch.jobScope) this.employee.jobScope = patch.jobScope;
+    if (patch.packId !== undefined) this.employee.packId = patch.packId;
     return this.employee;
   }
 

@@ -27,6 +27,8 @@ describe("property-office pack registration", () => {
     assert.equal(packs.length, 1);
     assert.equal(packs[0]?.id, PROPERTY_OFFICE_PACK_ID);
     assert.equal(packs[0]?.name, "Property Office");
+    assert.ok(packs[0]?.description?.length);
+    assert.ok(packs[0]?.defaultJobScope?.length);
     assert.ok(packs[0]?.tools?.some((t) => t.name === "enquiry_intake"));
     assert.ok(
       packs[0]?.tools?.some((t) => t.name === "maintenance_note_create"),

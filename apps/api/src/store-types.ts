@@ -16,6 +16,8 @@ export type MessageRow = {
 export type EmployeeConfig = {
   name: string;
   jobScope: string;
+  /** Selected vertical pack id; null = Foundation handbook-only hire. */
+  packId: string | null;
   avatarInitial: string;
   status: "on_duty" | "needs_sync" | "paused";
   channels: {
@@ -115,7 +117,7 @@ export interface RuntimeStore {
   }): Promise<InternalTaskRow>;
 
   updateEmployee(
-    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope">>,
+    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope" | "packId">>,
   ): Promise<EmployeeConfig>;
 
   connectChannel(
@@ -140,6 +142,7 @@ export function defaultEmployee(name: string): EmployeeConfig {
     name,
     jobScope:
       "Answer from the office handbook. Refuse if unknown. Escalate on request.",
+    packId: null,
     avatarInitial: name.slice(0, 1).toUpperCase(),
     status: "on_duty",
     channels: {

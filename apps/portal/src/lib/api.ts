@@ -67,6 +67,7 @@ export type Employee = {
   id: string;
   name: string;
   jobScope: string;
+  packId: string | null;
   avatarInitial: string;
   status: "on_duty" | "needs_sync" | "paused";
   channels: {
@@ -75,6 +76,16 @@ export type Employee = {
     email: string;
     whatsapp: string;
   };
+};
+
+/** Hire-safe pack summary from API registry (no connector secrets). */
+export type PackHireView = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  description: string;
+  defaultJobScope: string;
+  tools: { name: string; description: string }[];
 };
 
 export type KbSource = {
@@ -141,6 +152,7 @@ export async function fetchEmployee(): Promise<Employee> {
 export async function saveEmployee(body: {
   name?: string;
   jobScope?: string;
+  packId?: string | null;
 }): Promise<{ ok: boolean; employee: Employee }> {
   return json(
     await fetch(
@@ -150,6 +162,15 @@ export async function saveEmployee(body: {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
+    ),
+  );
+}
+
+export async function fetchPacks(): Promise<{ packs: PackHireView[] }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/packs`,
+      withAuth(),
     ),
   );
 }

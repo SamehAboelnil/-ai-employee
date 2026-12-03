@@ -93,6 +93,8 @@ export const employees = pgTable("employees", {
   name: text("name").notNull(),
   avatarUrl: text("avatar_url"),
   jobScopeText: text("job_scope_text").notNull().default(""),
+  /** Selected vertical pack id at hire; null = Foundation handbook-only. */
+  packId: text("pack_id"),
   status: text("status").notNull().default("active"),
 });
 

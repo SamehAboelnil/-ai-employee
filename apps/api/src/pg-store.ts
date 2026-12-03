@@ -162,6 +162,7 @@ export class PostgresRuntimeStore implements RuntimeStore {
       this.employee = {
         name: emp.name,
         jobScope: emp.jobScopeText,
+        packId: emp.packId ?? null,
         avatarInitial: emp.name.slice(0, 1).toUpperCase(),
         status: asEmployeeStatus(emp.status),
         channels,
@@ -383,20 +384,24 @@ export class PostgresRuntimeStore implements RuntimeStore {
   }
 
   async updateEmployee(
-    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope">>,
+    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope" | "packId">>,
   ): Promise<EmployeeConfig> {
     const nextName = patch.name ?? this.employee.name;
     const nextScope = patch.jobScope ?? this.employee.jobScope;
+    const nextPackId =
+      patch.packId !== undefined ? patch.packId : this.employee.packId;
     await this.db
       .update(employees)
       .set({
         name: nextName,
         jobScopeText: nextScope,
+        packId: nextPackId,
       })
       .where(eq(employees.id, this.demo.employeeId));
     this.demo.employeeName = nextName;
     this.employee.name = nextName;
     this.employee.jobScope = nextScope;
+    this.employee.packId = nextPackId;
     this.employee.avatarInitial = nextName.slice(0, 1).toUpperCase();
     return this.employee;
   }
