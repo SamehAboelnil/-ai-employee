@@ -9,7 +9,35 @@ export type MessageRow = {
   channel: string;
   body: string;
   actor: string;
+  providerMessageId?: string;
   createdAt: string;
+};
+
+export type EmployeeConfig = {
+  name: string;
+  jobScope: string;
+  avatarInitial: string;
+  status: "on_duty" | "needs_sync" | "paused";
+  channels: {
+    portal: "connected" | "disconnected";
+    sms: "connected" | "stub" | "disconnected";
+    email: "connected" | "stub" | "disconnected";
+    whatsapp: "stub" | "disconnected";
+  };
+};
+
+export type KbSourceState = {
+  id: string;
+  filename: string;
+  status: "healthy" | "failed" | "syncing";
+  chunkCount: number;
+  syncedAt: string | null;
+  lastJob: { indexed: number; errors: number; durationMs: number } | null;
+  previewCitation: {
+    title: string;
+    section: string;
+    excerpt: string;
+  };
 };
 
 export type DemoOffice = {
@@ -37,17 +65,49 @@ export class ProtoStore {
   cases = new Map<string, CaseState & { lastInbound?: string }>();
   messages: MessageRow[] = [];
   internalTasks: InternalTaskRow[] = [];
+  /** Dedupe: officeId|provider|providerMessageId */
+  seenProviderMessages = new Set<string>();
+  employee: EmployeeConfig;
+  kb: KbSourceState;
 
   constructor() {
     const officeId = process.env.DEMO_OFFICE_ID ?? "11111111-1111-4111-8111-111111111111";
     const tenantId = process.env.DEMO_TENANT_ID ?? "22222222-2222-4222-8222-222222222222";
     const employeeId =
       process.env.DEMO_EMPLOYEE_ID ?? "33333333-3333-4333-8333-333333333333";
+    const employeeName = process.env.DEMO_EMPLOYEE_NAME ?? "Alex";
     this.demo = {
       tenantId,
       officeId,
       employeeId,
-      employeeName: process.env.DEMO_EMPLOYEE_NAME ?? "Alex",
+      employeeName,
+    };
+    this.employee = {
+      name: employeeName,
+      jobScope:
+        "Answer from the office handbook. Refuse if unknown. Escalate on request.",
+      avatarInitial: employeeName.slice(0, 1).toUpperCase(),
+      status: "on_duty",
+      channels: {
+        portal: "connected",
+        sms: "stub",
+        email: "stub",
+        whatsapp: "stub",
+      },
+    };
+    this.kb = {
+      id: "src-handbook-1",
+      filename: "handbook-v2.pdf",
+      status: "healthy",
+      chunkCount: 4,
+      syncedAt: new Date().toISOString(),
+      lastJob: { indexed: 4, errors: 0, durationMs: 120 },
+      previewCitation: {
+        title: "Office Handbook",
+        section: "§hours",
+        excerpt:
+          "Our office hours are Monday to Friday, 9:00 AM to 5:00 PM Australia/Sydney.",
+      },
     };
   }
 
@@ -60,6 +120,17 @@ export class ProtoStore {
     if (args.caseId) {
       const existing = this.cases.get(args.caseId);
       if (existing) return existing;
+    }
+    // Reuse open case for same customer+channel when possible
+    for (const row of this.cases.values()) {
+      if (
+        row.officeId === args.officeId &&
+        row.customerRef === args.customerRef &&
+        row.channel === args.channel &&
+        !row.takenOverBy
+      ) {
+        return row;
+      }
     }
     const id = args.caseId ?? randomUUID();
     const row: CaseState & { lastInbound?: string } = {
@@ -80,6 +151,10 @@ export class ProtoStore {
     return row;
   }
 
+  listCases(officeId: string) {
+    return [...this.cases.values()].filter((c) => c.officeId === officeId);
+  }
+
   addMessage(row: Omit<MessageRow, "id" | "createdAt"> & { id?: string }) {
     const full: MessageRow = {
       ...row,
@@ -96,10 +171,35 @@ export class ProtoStore {
     );
   }
 
+  /**
+   * Idempotent ingest key: (office_id, provider, provider_message_id).
+   * Returns true if this is the first time we see the key.
+   */
+  claimProviderMessage(
+    officeId: string,
+    provider: string,
+    providerMessageId: string | undefined,
+  ): boolean {
+    if (!providerMessageId) return true;
+    const key = `${officeId}|${provider}|${providerMessageId}`;
+    if (this.seenProviderMessages.has(key)) return false;
+    this.seenProviderMessages.add(key);
+    return true;
+  }
+
   takeover(officeId: string, caseId: string, actor: string) {
     const row = this.loadCase(officeId, caseId);
     if (!row) return null;
     row.takenOverBy = actor;
+    this.employee.status = "paused";
+    return row;
+  }
+
+  release(officeId: string, caseId: string) {
+    const row = this.loadCase(officeId, caseId);
+    if (!row) return null;
+    row.takenOverBy = null;
+    this.employee.status = "on_duty";
     return row;
   }
 
@@ -124,6 +224,37 @@ export class ProtoStore {
     };
     this.internalTasks.push(row);
     return row;
+  }
+
+  updateEmployee(patch: Partial<Pick<EmployeeConfig, "name" | "jobScope">>) {
+    if (patch.name) {
+      this.employee.name = patch.name;
+      this.employee.avatarInitial = patch.name.slice(0, 1).toUpperCase();
+      this.demo.employeeName = patch.name;
+    }
+    if (patch.jobScope) this.employee.jobScope = patch.jobScope;
+    return this.employee;
+  }
+
+  connectChannel(type: keyof EmployeeConfig["channels"]) {
+    if (type === "portal") this.employee.channels.portal = "connected";
+    else if (type === "sms") this.employee.channels.sms = "stub";
+    else if (type === "email") this.employee.channels.email = "stub";
+    else this.employee.channels.whatsapp = "stub";
+    return this.employee;
+  }
+
+  markSynced() {
+    const started = Date.now();
+    this.kb.status = "healthy";
+    this.kb.syncedAt = new Date().toISOString();
+    this.kb.lastJob = {
+      indexed: this.kb.chunkCount,
+      errors: 0,
+      durationMs: Math.max(80, Date.now() - started + 80),
+    };
+    this.employee.status = "on_duty";
+    return this.kb;
   }
 }
 

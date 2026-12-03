@@ -5,9 +5,10 @@ import type {
 } from "@ai-employee/foundation-contracts";
 import type { ChannelAdapter } from "./adapter.js";
 
-/** Portal channel — in-process for vertical slice. */
+/** Portal channel — in-process for vertical slice (REST chat, not webhooks). */
 export class PortalChannelAdapter implements ChannelAdapter {
   id = "portal" as const;
+  provider = "portal";
   private outbox: { officeId: string; to: string; message: OutboundMessage }[] =
     [];
 

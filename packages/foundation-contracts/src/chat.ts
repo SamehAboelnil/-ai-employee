@@ -19,6 +19,7 @@ export const PortalChatResponseSchema = z.object({
         title: z.string(),
         excerpt: z.string(),
         score: z.number(),
+        anchor: z.string().optional(),
       }),
     )
     .default([]),

@@ -4,14 +4,21 @@ import {
   MemoryActivityWriter,
   MemoryAuditWriter,
 } from "@ai-employee/foundation-audit";
-import { PortalChannelAdapter } from "@ai-employee/foundation-channels";
+import {
+  createChannelRegistry,
+  type ChannelRegistry,
+} from "@ai-employee/foundation-channels";
 import { FixtureRetriever } from "@ai-employee/foundation-knowledge";
 import { createLlmGateway } from "@ai-employee/foundation-llm";
 import { store } from "./store.js";
 
 export const audit = new MemoryAuditWriter();
 export const activity = new MemoryActivityWriter();
-export const portalChannel = new PortalChannelAdapter();
+export const channels: ChannelRegistry = createChannelRegistry({
+  defaultOfficeId: store.demo.officeId,
+  stub: true,
+});
+export const portalChannel = channels.portal!;
 export const retriever = new FixtureRetriever();
 export const llm = createLlmGateway();
 
@@ -34,15 +41,24 @@ export const agent = new GenericAgent({
   },
   loadCase: async (officeId, caseId) => store.loadCase(officeId, caseId),
   saveOutbound: async ({ officeId, caseId, body, actor }) => {
+    const caseRow = store.loadCase(officeId, caseId);
+    const channel = (caseRow?.channel ?? "portal") as
+      | "portal"
+      | "sms"
+      | "email"
+      | "whatsapp";
     store.addMessage({
       officeId,
       caseId,
       direction: "outbound",
-      channel: "portal",
+      channel,
       body,
       actor,
     });
-    await portalChannel.send(officeId, "portal-customer", { body });
+    const adapter = channels[channel] ?? portalChannel;
+    await adapter.send(officeId, caseRow?.customerRef ?? "portal-customer", {
+      body,
+    });
   },
   markDisclosure: async (officeId, caseId) => {
     store.markDisclosure(officeId, caseId);

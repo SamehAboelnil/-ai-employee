@@ -148,10 +148,19 @@ importers:
       '@ai-employee/foundation-contracts':
         specifier: workspace:*
         version: link:../foundation-contracts
+      '@ai-employee/foundation-trust':
+        specifier: workspace:*
+        version: link:../foundation-trust
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.7
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
