@@ -20,12 +20,12 @@ docker compose -f infra/compose/docker-compose.yml up -d
 
 # 2. Env (safe local defaults — fake/stub Bedrock)
 cp .env.example .env
-# Defaults: LLM_MODE=mock, KB_MODE=fixture, KB_STORE=memory, SMS/email stubs
-# DATABASE_URL set → Case/Session + audit persist in Postgres (required for local demo path)
+# Defaults: LLM_MODE=mock, KB_MODE=fixture, OUTBOX_MODE=memory, SMS/email stubs
+# DATABASE_URL set → Case/Session + audit persist in Postgres (local demo path)
 
 # 3. Install + build workspace packages
-pnpm install
-pnpm build
+pnpm install   # or: make install
+pnpm build     # or: make build
 
 # 4. Migrate schema (needs Postgres up) — includes cases, messages, audit_events, outbox, KB
 pnpm migrate
@@ -35,17 +35,16 @@ pnpm migrate
 pnpm proto
 # equivalent: make proto
 
-# 6. Run processes (three terminals, or use turbo)
-pnpm --filter @ai-employee/api dev       # :3001
-pnpm --filter @ai-employee/worker dev    # outbox stub
-pnpm --filter @ai-employee/portal dev    # :3000
-# shortcuts: pnpm dev:api | pnpm dev:worker | pnpm dev:portal
+# 6. Run processes (three terminals)
+make dev-api       # :3001  — or: pnpm dev:api
+make dev-worker    # :3002  — needed when OUTBOX_MODE=postgres; harmless otherwise
+make dev-portal    # :3000  — or: pnpm dev:portal
 ```
 
 | Surface | URL |
 | --- | --- |
 | Portal | http://localhost:3000 |
-| API health | http://localhost:3001/healthz |
+| API health | http://localhost:3001/healthz (`persistence` reports memory vs postgres) |
 | Worker health | http://localhost:3002/healthz |
 | Mailpit | http://localhost:8025 |
 | S3 mock | http://localhost:9090 (adobe/s3mock; unused by chat path) |
@@ -280,12 +279,12 @@ Postmark (`POSTMARK_SERVER_TOKEN`) / SES (`SES_FROM`, `AWS_SES_REGION`) env name
 ## Automated smoke (no AWS)
 
 ```bash
-# Starts API temporarily, asserts grounded + refuse + takeover audit + SMS stub
+# Starts API temporarily; asserts grounded + refuse + takeover/release + portal/SMS/email
 pnpm smoke
 # or: make smoke
 ```
 
-Uses `LLM_MODE=mock` and `KB_MODE=fixture` by default.
+Uses `LLM_MODE=mock`, `KB_MODE=fixture`, and `OUTBOX_MODE=memory` by default. With Compose `DATABASE_URL` set, Case/audit land in Postgres; CI omits Docker and uses the in-memory fallback.
 
 ## Grounding eval (golden set, no AWS)
 
@@ -313,9 +312,9 @@ Full details: **[docs/evals.md](./evals.md)**.
 | Email | Postmark/SES-shaped webhook; stub or SMTP→Mailpit (see §G) |
 | WhatsApp | Stub unless `TWILIO_*` + `WHATSAPP_MODE=sandbox` (see §E) |
 | Auth | `DEV_AUTH=1` + role header / portal switcher (Clerk/Auth0 seam ready) |
-| Worker | Outbox poll stub (idle) |
-| Case/audit runtime | In-memory writers (schema migrated in Postgres for later) |
-| TrustPlane | Webhook verify + replay helpers; LLM redaction; in-memory cost meters — see [trust-plane.md](./trust-plane.md) |
+| Outbox | `OUTBOX_MODE=memory` inline flush (default); set `postgres` + run worker for durable delivery |
+| Case/audit runtime | Postgres when `DATABASE_URL` set; in-memory when unset (CI) |
+| TrustPlane | Webhook verify + replay helpers; LLM redaction; cost meters — see [trust-plane.md](./trust-plane.md) |
 
 ## Optional: vector ingest path
 
@@ -455,9 +454,12 @@ Restart API, then Hire/KB Sync with your real Drive `folderId` (optional `fileId
 
 | Target | Action |
 | --- | --- |
+| `make help` | List common targets |
 | `make up` / `down` | Compose Postgres+pgvector, S3 mock, Mailpit |
+| `make install` / `build` | `pnpm install` / turbo build |
 | `make migrate` | Apply SQL migrations |
 | `make proto` | Migrate + seed/sanity handbook |
+| `make dev-api` / `dev-worker` / `dev-portal` | Dev servers (:3001 / :3002 / :3000) |
 | `make smoke` | Happy-path smoke without AWS |
 | `make eval` | Golden grounding set (fixture KB + mock LLM) |
 | `make test` / `typecheck` / `check-forbidden` | CI-equivalent checks |

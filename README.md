@@ -4,6 +4,8 @@ Named digital employee on **portal** (+ SMS/email stubs), grounded on a **KB** w
 
 Locked stack: TypeScript (Node 22) · Fastify `api` · worker · Next.js `portal` · Postgres+pgvector · Docker Compose · Bedrock Claude (Sydney) behind `LlmGateway` (**mock locally**).
 
+`make help` lists targets. Full walkthrough: **[docs/local-dev.md](docs/local-dev.md)**.
+
 ## Freezes
 
 1. Foundation only — channels + KB + generic agent.  
@@ -15,26 +17,45 @@ Locked stack: TypeScript (Node 22) · Fastify `api` · worker · Next.js `portal
 
 ## Quick start (local — proven path)
 
-Full walkthrough: **[docs/local-dev.md](docs/local-dev.md)**
+No AWS, Clerk, Twilio, Confluence, or Drive credentials required for the default path.
 
 ```bash
-pnpm install
-cp .env.example .env          # LLM_MODE=mock, fixture KB, stub channels, DATABASE_URL
+pnpm install                  # or: make install
+cp .env.example .env          # LLM_MODE=mock, KB_MODE=fixture, OUTBOX_MODE=memory, DATABASE_URL
 make up                       # Postgres+pgvector, S3 mock, Mailpit
-pnpm build
+make build
 make migrate                  # cases/messages/audit_events/outbox (+ KB)
-make proto                    # demo office + handbook sanity (seeds Postgres when URL set)
-pnpm --filter @ai-employee/api dev
-pnpm --filter @ai-employee/worker dev
-pnpm --filter @ai-employee/portal dev
-make smoke                    # grounded + refuse + takeover audit (no AWS; uses Postgres if DATABASE_URL set)
-make eval                     # golden cite-or-refuse set (fixture KB + mock LLM)
+make proto                    # demo office + handbook (seeds Postgres when URL set)
+
+# three terminals (or use pnpm dev:*)
+make dev-api                  # :3001
+make dev-worker               # :3002 — required only when OUTBOX_MODE=postgres
+make dev-portal               # :3000
+
+make smoke                    # grounded + refuse + takeover + portal/SMS/email (no AWS)
+make eval                     # golden cite-or-refuse (fixture KB + mock LLM)
 ```
 
-- Portal: http://localhost:3000 (Customer · Office Admin · Ops)  
-- API: http://localhost:3001/healthz  
-- Worker: http://localhost:3002/healthz  
-- Mailpit: http://localhost:8025 · S3 mock: http://localhost:9090  
+| Surface | URL |
+| --- | --- |
+| Portal | http://localhost:3000 (Customer · Office Admin · Ops) |
+| API health | http://localhost:3001/healthz (`persistence` in body) |
+| Worker health | http://localhost:3002/healthz |
+| Mailpit | http://localhost:8025 |
+| S3 mock | http://localhost:9090 |
+
+Demo office: `11111111-1111-4111-8111-111111111111` · employee **Alex**.
+
+### Local clarity
+
+| Concern | Default | Notes |
+| --- | --- | --- |
+| LLM / embeddings | `mock` / `stub` | Set `LLM_MODE=bedrock` only with AU credentials |
+| Chat KB | `KB_MODE=fixture` | Handbook; use `vector` + `KB_STORE=postgres` after ingest |
+| Persistence | `DATABASE_URL` → Postgres | Unset URL → in-memory (CI without Docker) |
+| Outbox | `OUTBOX_MODE=memory` | API inline flush; `postgres` needs worker |
+| Channels | stub / unsigned webhooks | Twilio/Mailpit optional — see local-dev §D–G |
+| Auth | `AUTH_MODE=dev` + `DEV_AUTH=1` | Portal role switcher; Clerk/Auth0 seam only |
 
 ## Repo layout
 
@@ -62,11 +83,13 @@ OFFICE=11111111-1111-4111-8111-111111111111
 # Grounded FAQ (citations)
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: customer' \
   -d '{"message":"What are your office hours?"}' | jq .
 
 # Refuse
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: customer' \
   -d '{"message":"What is the CEO sandwich preference xyzzy?"}' | jq .
 
 # SMS stub (unsigned when WEBHOOK_SECRET / TWILIO_AUTH_TOKEN unset)
@@ -75,16 +98,22 @@ curl -s -X POST "http://localhost:3001/v1/webhooks/twilio" \
   -d "{\"MessageSid\":\"SM1\",\"From\":\"+61400000000\",\"Body\":\"What are your office hours?\",\"OfficeId\":\"$OFFICE\"}" | jq .
 
 # Rough per-office cost meters (tokens + messages)
-curl -s "http://localhost:3001/v1/offices/$OFFICE/cost-meters" | jq .
+curl -s -H 'x-ai-employee-role: office_admin' \
+  "http://localhost:3001/v1/offices/$OFFICE/cost-meters" | jq .
 ```
 
-After chat, takeover + audit:
+After chat, takeover + audit (or release):
 
 ```bash
 CASE=<caseId>
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/takeover" \
-  -H 'content-type: application/json' -d '{"actor":"office-admin"}' | jq .
-curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
+  -H 'content-type: application/json' -H 'x-ai-employee-role: office_admin' \
+  -d '{"actor":"office-admin"}' | jq .
+curl -s -H 'x-ai-employee-role: office_admin' \
+  "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/release" \
+  -H 'content-type: application/json' -H 'x-ai-employee-role: office_admin' \
+  -d '{"actor":"office-admin"}' | jq .
 ```
 
 ## Config defaults (local)
@@ -94,8 +123,8 @@ curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 | `LLM_MODE` | `mock` | `mock` · `bedrock` · `anthropic` |
 | `LLM_ALLOW_NON_AU_FALLBACK` | `false` | Required for non-AU Anthropic |
 | `DATABASE_URL` | Compose default | Case/Session + audit + employee in Postgres; unset → memory |
-| `RUNTIME_STORE` | (auto) | `memory` \| `postgres` override for Case/Session store |
-| `AUDIT_STORE` | (auto) | `memory` \| `postgres` override for audit/activity |
+| `RUNTIME_STORE` / `AUDIT_STORE` | (auto) | `memory` \| `postgres` override |
+| `OUTBOX_MODE` | `memory` | `memory` (inline) \| `postgres` (worker) |
 | `KB_MODE` | `fixture` | Chat Retriever (`fixture` \| `vector`) |
 | `KB_STORE` | `memory` | Registry (`memory` \| `postgres`) |
 | `EMBED_MODE` | `stub` | Local deterministic embeddings |
@@ -103,10 +132,23 @@ curl -s "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 | `GOOGLE_DRIVE_MODE` | `mock` | Second KB connector (`mock` \| `live`; prefer service account) |
 | `AGENT_EMPTY_RETRIEVE_POLICY` | `refuse` | Or `escalate` |
 
+## Makefile targets
+
+| Target | Action |
+| --- | --- |
+| `make help` | List targets |
+| `make up` / `down` | Compose Postgres+pgvector, S3 mock, Mailpit |
+| `make install` / `build` | `pnpm install` / turbo build |
+| `make migrate` / `proto` | Schema + demo seed |
+| `make dev-api` / `dev-worker` / `dev-portal` | Dev servers |
+| `make smoke` / `eval` | Happy-path smoke / golden grounding |
+| `make test` / `typecheck` / `check-forbidden` | CI-equivalent checks |
+
 ## Forbidden-domain check
 
 ```bash
 pnpm check:forbidden
+# or: make check-forbidden
 ```
 
 ## Auth
@@ -115,4 +157,5 @@ Local: `AUTH_MODE=dev` + `DEV_AUTH=1` — portal role switcher / `x-ai-employee-
 
 ## Source of truth
 
-Build spec (project store): `docs/ai-employee-foundation-build-spec.md`
+- Build spec / assumptions / project context live in the Cursor Project store (`docs/ai-employee-foundation-build-spec.md`, `docs/ai-employee-assumptions.md`, `docs/project-context.md`).
+- This repo’s runbooks: [docs/local-dev.md](docs/local-dev.md), [docs/trust-plane.md](docs/trust-plane.md), [infra/terraform/README.md](infra/terraform/README.md).
