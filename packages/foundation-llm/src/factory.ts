@@ -1,14 +1,21 @@
+import type { CostMeter } from "@ai-employee/foundation-trust";
 import { AnthropicFallbackGateway } from "./anthropic-fallback.js";
 import { BedrockLlmGateway } from "./bedrock.js";
 import { loadLlmConfig, type LlmConfig } from "./config.js";
 import type { LlmGateway } from "./gateway.js";
-import { InMemoryTokenMeter, type TokenMeter } from "./meter.js";
+import {
+  InMemoryTokenMeter,
+  tokenMeterFromCost,
+  type TokenMeter,
+} from "./meter.js";
 import { MockLlmGateway } from "./mock.js";
 
 export type CreateLlmGatewayOptions = {
   env?: NodeJS.ProcessEnv;
   config?: LlmConfig;
   meter?: TokenMeter;
+  /** When set (and meter omitted), bridge TrustPlane cost meter → TokenMeter. */
+  costMeter?: CostMeter;
   officeId?: string;
 };
 
@@ -24,7 +31,11 @@ export function createLlmGateway(
   opts: CreateLlmGatewayOptions = {},
 ): LlmGateway {
   const config = opts.config ?? loadLlmConfig(opts.env ?? process.env);
-  const meter = opts.meter ?? new InMemoryTokenMeter();
+  const meter =
+    opts.meter ??
+    (opts.costMeter
+      ? tokenMeterFromCost(opts.costMeter)
+      : new InMemoryTokenMeter());
   const officeId = opts.officeId;
 
   if (config.mode === "anthropic") {

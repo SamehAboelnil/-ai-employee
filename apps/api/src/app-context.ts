@@ -9,6 +9,7 @@ import {
   type ChannelRegistry,
 } from "@ai-employee/foundation-channels";
 import { createLlmGateway } from "@ai-employee/foundation-llm";
+import { InMemoryCostMeter } from "@ai-employee/foundation-trust";
 import { createChatRetriever } from "./knowledge-runtime.js";
 import { store } from "./store.js";
 
@@ -21,7 +22,14 @@ export const channels: ChannelRegistry = createChannelRegistry({
 export const portalChannel = channels.portal!;
 /** Fixture by default; set KB_MODE=vector to use ingest/pgvector Retriever. */
 export const retriever = createChatRetriever();
-export const llm = createLlmGateway();
+
+/** Shared per-office cost meters (tokens + messages) — no AWS required. */
+export const costMeter = new InMemoryCostMeter();
+
+export const llm = createLlmGateway({
+  costMeter,
+  officeId: store.demo.officeId,
+});
 
 const emptyRetrievePolicy =
   process.env.AGENT_EMPTY_RETRIEVE_POLICY === "escalate"
@@ -56,6 +64,8 @@ export const agent = new GenericAgent({
       body,
       actor,
     });
+    costMeter.recordMessages(officeId, 1);
+    if (channel === "sms") costMeter.recordSmsSegments(officeId, 1);
     const adapter = channels[channel] ?? portalChannel;
     await adapter.send(officeId, caseRow?.customerRef ?? "portal-customer", {
       body,

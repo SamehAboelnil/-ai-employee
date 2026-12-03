@@ -4,10 +4,12 @@ import {
   headerValue,
 } from "@ai-employee/foundation-channels";
 import {
+  defaultReplayGuard,
+  isTwilioSignatureProvider,
   verifyTwilioRequest,
   verifyWebhookSignature,
 } from "@ai-employee/foundation-trust";
-import { activity, agent, audit, channels } from "../app-context.js";
+import { activity, agent, audit, channels, costMeter } from "../app-context.js";
 import { store } from "../store.js";
 
 type RequestWithRaw = FastifyRequest & { rawBody?: Buffer };
@@ -91,20 +93,25 @@ export async function webhookRoutes(app: FastifyInstance) {
         string | string[] | undefined
       >;
 
-      const isTwilioWhatsApp =
-        adapter.id === "whatsapp" ||
-        adapter.provider === "twilio-whatsapp" ||
-        provider === "twilio-whatsapp" ||
-        provider === "whatsapp";
+      const useTwilioSig =
+        Boolean(process.env.TWILIO_AUTH_TOKEN?.trim()) &&
+        (isTwilioSignatureProvider(provider) ||
+          isTwilioSignatureProvider(adapter.provider) ||
+          adapter.id === "whatsapp" ||
+          adapter.id === "sms");
 
       const twilioAuth = process.env.TWILIO_AUTH_TOKEN?.trim();
-      if (isTwilioWhatsApp && twilioAuth) {
+      const signature = pickSignature(headers);
+      const timestamp = pickTimestamp(headers);
+
+      if (useTwilioSig && twilioAuth) {
         const params = asStringParams(req.body, withRaw.rawBody);
         const ok = verifyTwilioRequest({
           authToken: twilioAuth,
-          signature: headerValue(headers, "x-twilio-signature"),
+          signature,
           url: webhookPublicUrl(req, provider),
           params,
+          timestamp,
         });
         if (!ok) {
           return reply.code(401).send({ error: "invalid_signature" });
@@ -117,12 +124,22 @@ export async function webhookRoutes(app: FastifyInstance) {
 
         const ok = verifyWebhookSignature({
           raw,
-          signature: pickSignature(headers),
+          signature,
           secret,
-          timestamp: pickTimestamp(headers),
+          timestamp,
         });
         if (!ok) {
           return reply.code(401).send({ error: "invalid_signature" });
+        }
+      }
+
+      // Short-TTL replay guard on signature (complements messageId dedupe).
+      if (signature) {
+        const freshSig = defaultReplayGuard.claim(
+          `webhook:${provider}:sig:${signature}`,
+        );
+        if (!freshSig) {
+          return reply.code(200).send({ ok: true, replayed: true });
         }
       }
 
@@ -138,6 +155,15 @@ export async function webhookRoutes(app: FastifyInstance) {
 
       if (inbound.officeId !== store.demo.officeId) {
         return reply.code(403).send({ error: "office_forbidden" });
+      }
+
+      if (inbound.providerMessageId) {
+        const freshMsg = defaultReplayGuard.claim(
+          `webhook:${provider}:mid:${inbound.officeId}:${inbound.providerMessageId}`,
+        );
+        if (!freshMsg) {
+          return reply.code(200).send({ ok: true, replayed: true });
+        }
       }
 
       const fresh = store.claimProviderMessage(
@@ -175,6 +201,10 @@ export async function webhookRoutes(app: FastifyInstance) {
         actor: inbound.customerRef,
         providerMessageId: inbound.providerMessageId,
       });
+      costMeter.recordMessages(inbound.officeId, 1);
+      if (inbound.channel === "sms") {
+        costMeter.recordSmsSegments(inbound.officeId, 1);
+      }
       caseRow.lastInbound = inbound.body;
 
       await audit.append({

@@ -197,6 +197,7 @@ Full details: **[docs/evals.md](./evals.md)**.
 | Auth | Demo role switcher (Clerk/Auth0 later) |
 | Worker | Outbox poll stub (idle) |
 | Case/audit runtime | In-memory writers (schema migrated in Postgres for later) |
+| TrustPlane | Webhook verify + replay helpers; LLM redaction; in-memory cost meters — see [trust-plane.md](./trust-plane.md) |
 
 ## Optional: vector ingest path
 

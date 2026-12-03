@@ -1,4 +1,7 @@
-import { redact } from "@ai-employee/foundation-trust";
+import {
+  redactForLlmInput,
+  redactForLlmOutput,
+} from "@ai-employee/foundation-trust";
 import type { LlmConfig } from "./config.js";
 import type { ChatRequest, ChatResponse, LlmGateway } from "./gateway.js";
 import { noopMeter, type TokenMeter } from "./meter.js";
@@ -34,13 +37,13 @@ export class AnthropicFallbackGateway implements LlmGateway {
 
     const system = req.messages
       .filter((m) => m.role === "system")
-      .map((m) => redact(m.content))
+      .map((m) => redactForLlmInput(m.content))
       .join("\n");
     const messages = req.messages
       .filter((m) => m.role !== "system")
       .map((m) => ({
         role: m.role as "user" | "assistant",
-        content: redact(m.content),
+        content: redactForLlmInput(m.content),
       }));
 
     const res = await this.fetchImpl(
@@ -73,11 +76,12 @@ export class AnthropicFallbackGateway implements LlmGateway {
       model?: string;
     };
 
-    const content =
+    const content = redactForLlmOutput(
       data.content
         ?.filter((b) => b.type === "text")
         .map((b) => b.text ?? "")
-        .join("") ?? "";
+        .join("") ?? "",
+    );
 
     const inputTokens = data.usage?.input_tokens ?? 0;
     const outputTokens = data.usage?.output_tokens ?? 0;

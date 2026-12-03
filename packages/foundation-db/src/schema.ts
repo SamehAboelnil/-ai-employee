@@ -284,6 +284,7 @@ export const costMeters = pgTable(
     llmTokens: integer("llm_tokens").notNull().default(0),
     smsSegments: integer("sms_segments").notNull().default(0),
     embedTokens: integer("embed_tokens").notNull().default(0),
+    messages: integer("messages").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.officeId, t.day] })],
 );

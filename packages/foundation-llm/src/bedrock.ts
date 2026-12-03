@@ -4,7 +4,10 @@ import {
   InvokeModelCommand,
   type Message as BedrockMessage,
 } from "@aws-sdk/client-bedrock-runtime";
-import { redact } from "@ai-employee/foundation-trust";
+import {
+  redactForLlmInput,
+  redactForLlmOutput,
+} from "@ai-employee/foundation-trust";
 import type { LlmConfig } from "./config.js";
 import type {
   ChatRequest,
@@ -45,7 +48,7 @@ export class BedrockLlmGateway implements LlmGateway {
     const { system, messages } = splitMessages(req.messages);
     const command = new ConverseCommand({
       modelId: this.config.chatModelId,
-      system: system ? [{ text: redact(system) }] : undefined,
+      system: system ? [{ text: redactForLlmInput(system) }] : undefined,
       messages,
       inferenceConfig: {
         maxTokens: req.maxTokens ?? this.config.defaultMaxTokens,
@@ -54,10 +57,11 @@ export class BedrockLlmGateway implements LlmGateway {
     });
 
     const out = await this.client.send(command);
-    const content =
+    const content = redactForLlmOutput(
       out.output?.message?.content
         ?.map((block) => ("text" in block && block.text ? block.text : ""))
-        .join("") ?? "";
+        .join("") ?? "",
+    );
 
     const inputTokens = out.usage?.inputTokens ?? 0;
     const outputTokens = out.usage?.outputTokens ?? 0;
@@ -86,7 +90,7 @@ export class BedrockLlmGateway implements LlmGateway {
 
     for (const text of texts) {
       const body = JSON.stringify({
-        inputText: redact(text),
+        inputText: redactForLlmInput(text),
         dimensions: 1024,
         normalize: true,
       });
@@ -121,12 +125,12 @@ function splitMessages(
 
   for (const m of messages) {
     if (m.role === "system") {
-      systemParts.push(redact(m.content));
+      systemParts.push(redactForLlmInput(m.content));
       continue;
     }
     out.push({
       role: m.role === "assistant" ? "assistant" : "user",
-      content: [{ text: redact(m.content) }],
+      content: [{ text: redactForLlmInput(m.content) }],
     });
   }
 

@@ -4,6 +4,8 @@
  */
 import assert from "node:assert/strict";
 import {
+  ReplayGuard,
+  isWithinReplayWindow,
   signTwilioRequest,
   signWebhookBody,
   verifyTwilioRequest,
@@ -177,6 +179,22 @@ assert.equal(
   }),
   false,
 );
+assert.equal(
+  verifyTwilioRequest({
+    authToken,
+    signature: twilioSig,
+    url: webhookUrl,
+    params: formParams,
+    timestamp: 1,
+    nowSeconds: 10_000,
+    maxSkewSeconds: 300,
+  }),
+  false,
+);
+assert.equal(isWithinReplayWindow({ timestamp: undefined }), true);
+const replay = new ReplayGuard({ ttlSeconds: 60 });
+assert.equal(replay.claim(`sig:${twilioSig}`), true);
+assert.equal(replay.claim(`sig:${twilioSig}`), false);
 
 // Env helpers
 assert.equal(
