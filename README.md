@@ -104,7 +104,7 @@ pnpm check:forbidden
 
 ## Auth
 
-Clerk (default) or Auth0 — wire later; local slice uses demo office IDs + role switcher.
+Local: `AUTH_MODE=dev` + `DEV_AUTH=1` — portal role switcher / `x-ai-employee-role` (`customer` · `office_admin` · `ops`). See [docs/local-dev.md](./docs/local-dev.md). Clerk (default prod target) or Auth0 seams live in `@ai-employee/foundation-trust` (`createAuthProvider`).
 
 ## Source of truth
 

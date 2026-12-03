@@ -15,7 +15,7 @@ type Props = {
   caseId?: string;
   onCaseChange: (caseId: string) => void;
   onOpenAudit: (caseId: string, highlightType?: string) => void;
-  role: "admin" | "ops";
+  role: "office_admin" | "ops";
 };
 
 export function LiveScreen({

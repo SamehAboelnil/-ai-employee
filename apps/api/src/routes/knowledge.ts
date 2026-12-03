@@ -4,6 +4,7 @@ import {
   KnowledgeSourceTypeSchema,
 } from "@ai-employee/foundation-contracts";
 import { z } from "zod";
+import { actorFromAuth, requireAuth } from "../auth.js";
 import { audit } from "../app-context.js";
 import {
   ensureDemoOfficeInDb,
@@ -68,7 +69,10 @@ export async function knowledgeRoutes(app: FastifyInstance) {
   app.post<{
     Params: { officeId: string };
     Body: unknown;
-  }>("/v1/offices/:officeId/knowledge/sources", async (req, reply) => {
+  }>(
+    "/v1/offices/:officeId/knowledge/sources",
+    { preHandler: requireAuth({ permissions: ["knowledge.write"] }) },
+    async (req, reply) => {
     const { officeId } = req.params;
     if (!assertOffice(officeId)) {
       return reply.code(403).send({ error: "office_forbidden" });
@@ -126,28 +130,34 @@ export async function knowledgeRoutes(app: FastifyInstance) {
       const message = err instanceof Error ? err.message : String(err);
       return reply.code(400).send({ error: "register_failed", message });
     }
-  });
+  },
+  );
 
   app.post<{
     Params: { officeId: string; id: string };
-  }>("/v1/offices/:officeId/knowledge/sources/:id/sync", async (req, reply) => {
+  }>(
+    "/v1/offices/:officeId/knowledge/sources/:id/sync",
+    { preHandler: requireAuth({ permissions: ["knowledge.write"] }) },
+    async (req, reply) => {
     const { officeId, id } = req.params;
     if (!assertOffice(officeId)) {
       return reply.code(403).send({ error: "office_forbidden" });
     }
 
+    const actor = actorFromAuth(req.auth, "office-admin");
+
     // Demo handbook (fixture) — portal Re-sync path.
     if (id === store.kb.id) {
       await audit.append({
         officeId,
-        actor: "office-admin",
+        actor,
         type: "kb.sync.started",
         payload: { sourceId: id, mode: "fixture" },
       });
       const kb = store.markSynced();
       await audit.append({
         officeId,
-        actor: "office-admin",
+        actor,
         type: "kb.sync.completed",
         payload: { sourceId: id, indexed: kb.chunkCount },
       });
@@ -158,7 +168,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
 
     await audit.append({
       officeId,
-      actor: "office-admin",
+      actor,
       type: "kb.sync.started",
       payload: { sourceId: id },
     });
@@ -167,7 +177,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
 
     await audit.append({
       officeId,
-      actor: "office-admin",
+      actor,
       type: report.status === "healthy" ? "kb.sync.completed" : "kb.sync.failed",
       payload: {
         sourceId: id,
@@ -213,11 +223,15 @@ export async function knowledgeRoutes(app: FastifyInstance) {
     };
 
     return { ok: true, source, report };
-  });
+  },
+  );
 
   app.get<{
     Params: { officeId: string; id: string };
-  }>("/v1/offices/:officeId/knowledge/sources/:id", async (req, reply) => {
+  }>(
+    "/v1/offices/:officeId/knowledge/sources/:id",
+    { preHandler: requireAuth({ permissions: ["knowledge.read"] }) },
+    async (req, reply) => {
     const { officeId, id } = req.params;
     if (!assertOffice(officeId)) {
       return reply.code(403).send({ error: "office_forbidden" });
@@ -237,11 +251,15 @@ export async function knowledgeRoutes(app: FastifyInstance) {
       config: health.config,
       type: health.type,
     });
-  });
+  },
+  );
 
   app.get<{
     Params: { officeId: string };
-  }>("/v1/offices/:officeId/knowledge/sources", async (req, reply) => {
+  }>(
+    "/v1/offices/:officeId/knowledge/sources",
+    { preHandler: requireAuth({ permissions: ["knowledge.read"] }) },
+    async (req, reply) => {
     const { officeId } = req.params;
     if (!assertOffice(officeId)) {
       return reply.code(403).send({ error: "office_forbidden" });
@@ -266,13 +284,17 @@ export async function knowledgeRoutes(app: FastifyInstance) {
       sources: [portalShapeFromDemo(), ...mapped],
       drivers: knowledgeRegistry.listDriverTypes(),
     };
-  });
+  },
+  );
 
   /** Preview retrieve against ingested vectors (not fixture). */
   app.post<{
     Params: { officeId: string };
     Body: unknown;
-  }>("/v1/offices/:officeId/knowledge/search", async (req, reply) => {
+  }>(
+    "/v1/offices/:officeId/knowledge/search",
+    { preHandler: requireAuth({ permissions: ["knowledge.read"] }) },
+    async (req, reply) => {
     const { officeId } = req.params;
     if (!assertOffice(officeId)) {
       return reply.code(403).send({ error: "office_forbidden" });
@@ -290,5 +312,6 @@ export async function knowledgeRoutes(app: FastifyInstance) {
       k: body.data.k,
     });
     return { citations };
-  });
+  },
+  );
 }

@@ -17,6 +17,9 @@
     "lint": "echo 'lint ok'",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@ai-employee/foundation-contracts": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2",

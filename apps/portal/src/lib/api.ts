@@ -1,3 +1,5 @@
+import { authHeaders, type PortalRole } from "@/lib/auth";
+
 const DEFAULT_OFFICE =
   process.env.NEXT_PUBLIC_DEMO_OFFICE_ID ??
   "11111111-1111-4111-8111-111111111111";
@@ -6,7 +8,7 @@ export const DEMO_OFFICE_ID = DEFAULT_OFFICE;
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:3001";
 
-export type PortalRole = "customer" | "admin" | "ops";
+export type { PortalRole };
 
 export type Citation = {
   chunkId: string;
@@ -86,9 +88,28 @@ export type KbSource = {
   previewCitation: { title: string; section: string; excerpt: string };
 };
 
+/** Active role for API calls — set by PortalShell via setApiRole. */
+let activeRole: PortalRole = "customer";
+
+export function setApiRole(role: PortalRole): void {
+  activeRole = role;
+}
+
+export function getApiRole(): PortalRole {
+  return activeRole;
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(await res.text());
   return res.json() as Promise<T>;
+}
+
+function withAuth(init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers);
+  for (const [k, v] of Object.entries(authHeaders(activeRole))) {
+    headers.set(k, v);
+  }
+  return { ...init, headers };
 }
 
 export async function postChat(args: {
@@ -97,17 +118,23 @@ export async function postChat(args: {
   customerRef?: string;
 }): Promise<ChatResult> {
   return json(
-    await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(args),
-    }),
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/chat`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(args),
+      }),
+    ),
   );
 }
 
 export async function fetchEmployee(): Promise<Employee> {
   return json(
-    await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/employee`),
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/employee`,
+      withAuth(),
+    ),
   );
 }
 
@@ -116,11 +143,14 @@ export async function saveEmployee(body: {
   jobScope?: string;
 }): Promise<{ ok: boolean; employee: Employee }> {
   return json(
-    await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/employee`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/employee`,
+      withAuth({
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    ),
   );
 }
 
@@ -128,7 +158,11 @@ export async function connectChannel(type: string) {
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/channels/${type}/connect`,
-      { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
     ),
   );
 }
@@ -138,7 +172,10 @@ export async function fetchKbSources(): Promise<{
   drivers?: string[];
 }> {
   return json(
-    await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources`),
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources`,
+      withAuth(),
+    ),
   );
 }
 
@@ -146,7 +183,7 @@ export async function syncKb(id: string): Promise<{ ok: boolean; source: KbSourc
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources/${id}/sync`,
-      { method: "POST" },
+      withAuth({ method: "POST" }),
     ),
   );
 }
@@ -156,11 +193,14 @@ export async function registerKbSource(body: {
   config: Record<string, unknown>;
 }): Promise<{ id: string; type: string; status: string }> {
   return json(
-    await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/knowledge/sources`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    ),
   );
 }
 
@@ -173,12 +213,20 @@ export async function listCases(): Promise<{
     messageCount: number;
   }[];
 }> {
-  return json(await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases`));
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases`,
+      withAuth(),
+    ),
+  );
 }
 
 export async function fetchCase(caseId: string): Promise<CaseDetail> {
   return json(
-    await fetch(`${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}`),
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}`,
+      withAuth(),
+    ),
   );
 }
 
@@ -188,6 +236,7 @@ export async function fetchActivity(
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/activity`,
+      withAuth(),
     ),
   );
 }
@@ -198,6 +247,7 @@ export async function fetchAudit(
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/audit`,
+      withAuth(),
     ),
   );
 }
@@ -206,11 +256,11 @@ export async function takeover(caseId: string, actor = "ops") {
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/takeover`,
-      {
+      withAuth({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ actor }),
-      },
+      }),
     ),
   );
 }
@@ -223,11 +273,11 @@ export async function sendHumanMessage(
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/messages`,
-      {
+      withAuth({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ body, actor }),
-      },
+      }),
     ),
   );
 }

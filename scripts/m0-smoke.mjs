@@ -22,6 +22,11 @@ const PORT = Number(process.env.API_PORT ?? 3001);
 const BASE = process.env.SMOKE_API_BASE ?? `http://127.0.0.1:${PORT}`;
 const external = process.env.SMOKE_EXTERNAL_API === "1";
 
+/** Local DEV_AUTH role header (Compose default). */
+function roleHeaders(role) {
+  return { "x-ai-employee-role": role };
+}
+
 function fail(msg, detail) {
   console.error(`FAIL: ${msg}`);
   if (detail !== undefined) console.error(detail);
@@ -54,11 +59,56 @@ async function json(res) {
 async function runChecks() {
   console.log(`Smoke against ${BASE} (office=${OFFICE})`);
 
+  // 0) RBAC — customer cannot takeover / hire; missing auth → 401
+  const unauth = await fetch(`${BASE}/v1/offices/${OFFICE}/employee`);
+  if (unauth.status !== 401) {
+    fail("expected 401 without auth header", await unauth.text());
+  } else {
+    console.log("OK unauthenticated → 401");
+  }
+
+  const customerTakeoverProbe = await fetch(
+    `${BASE}/v1/offices/${OFFICE}/cases/00000000-0000-4000-8000-000000000099/takeover`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("customer"),
+      },
+      body: JSON.stringify({ actor: "maya" }),
+    },
+  );
+  if (customerTakeoverProbe.status !== 403) {
+    fail(
+      "customer takeover should be 403",
+      await customerTakeoverProbe.text(),
+    );
+  } else {
+    console.log("OK customer takeover forbidden");
+  }
+
+  const customerHire = await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
+    method: "PUT",
+    headers: {
+      "content-type": "application/json",
+      ...roleHeaders("customer"),
+    },
+    body: JSON.stringify({ name: "Hacker" }),
+  });
+  if (customerHire.status !== 403) {
+    fail("customer hire/PUT should be 403", await customerHire.text());
+  } else {
+    console.log("OK customer hire forbidden");
+  }
+
   // 1) Grounded FAQ with citations
   const grounded = await json(
     await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("customer"),
+      },
       body: JSON.stringify({
         message: "What are your office hours?",
         customerRef: "smoke-customer",
@@ -87,7 +137,10 @@ async function runChecks() {
   const refused = await json(
     await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("customer"),
+      },
       body: JSON.stringify({
         message: "What is the CEO sandwich preference xyzzy-unknown-42?",
         caseId,
@@ -101,11 +154,14 @@ async function runChecks() {
     console.log(`OK refuse/escalate — outcome=${refused.outcome}`);
   }
 
-  // 3) One-click takeover visible in audit
+  // 3) One-click takeover visible in audit (office_admin)
   const takeover = await json(
     await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/takeover`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("office_admin"),
+      },
       body: JSON.stringify({ actor: "office-admin" }),
     }),
   );
@@ -113,8 +169,20 @@ async function runChecks() {
     fail("takeover failed", takeover);
   }
 
+  const customerAudit = await fetch(
+    `${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`,
+    { headers: roleHeaders("customer") },
+  );
+  if (customerAudit.status !== 403) {
+    fail("customer audit should be 403", await customerAudit.text());
+  } else {
+    console.log("OK customer audit forbidden");
+  }
+
   const audit = await json(
-    await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`),
+    await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`, {
+      headers: roleHeaders("office_admin"),
+    }),
   );
   const types = (audit.events ?? []).map((e) => e.type);
   if (!types.includes("hitl.takeover")) {
@@ -164,7 +232,9 @@ async function runChecks() {
 
   // 5) KB sources list (portal-compatible)
   const kb = await json(
-    await fetch(`${BASE}/v1/offices/${OFFICE}/knowledge/sources`),
+    await fetch(`${BASE}/v1/offices/${OFFICE}/knowledge/sources`, {
+      headers: roleHeaders("office_admin"),
+    }),
   );
   if (!Array.isArray(kb.sources) || kb.sources.length < 1) {
     fail("knowledge sources empty", kb);
@@ -194,6 +264,8 @@ async function main() {
           LLM_MODE: process.env.LLM_MODE ?? "mock",
           KB_MODE: process.env.KB_MODE ?? "fixture",
           KB_STORE: process.env.KB_STORE ?? "memory",
+          AUTH_MODE: process.env.AUTH_MODE ?? "dev",
+          DEV_AUTH: process.env.DEV_AUTH ?? "1",
           API_PORT: String(PORT),
         },
         stdio: ["ignore", "pipe", "pipe"],
