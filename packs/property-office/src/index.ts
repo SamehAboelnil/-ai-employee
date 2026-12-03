@@ -36,12 +36,24 @@ export {
   type SoftCollectOutboundResult,
 } from "./foundation/outbound.js";
 export {
+  createFoundationHitlBridge,
+  releaseSpendHitl,
+  type CreateFoundationHitlBridgeOptions,
+  type FoundationHitlBridge,
+  type HitlActivitySink,
+  type HitlAuditSink,
+  type HitlCasePauseStore,
+  type HitlReleaseRequest,
+  type HitlTakeoverRequest,
+} from "./foundation/hitl-bridge.js";
+export {
   DEFAULT_SPEND_CAP_AUD,
   ArrearsSoftCollectInputSchema,
   EnquiryIntakeInputSchema,
   MaintenanceNoteInputSchema,
   classifyEnquiryIntent,
   detectHardshipStop,
+  gateSpendApproval,
   resolveSpendApproval,
   runArrearsSoftCollect,
   runEnquiryIntake,
@@ -54,6 +66,8 @@ export {
   type HitlApprovalKind,
   type HitlApprovalRequest,
   type HitlApprovalResult,
+  type MaintenanceNoteDeps,
   type MaintenanceNoteInput,
   type MaintenanceNoteResult,
+  type ResolveSpendApprovalOptions,
 } from "./workflows/index.js";

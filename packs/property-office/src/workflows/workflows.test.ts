@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import {
+  createFoundationHitlBridge,
+  releaseSpendHitl,
+  type FoundationHitlBridge,
+} from "../foundation/hitl-bridge.js";
 import type { FoundationToolInvoker } from "../foundation/outbound.js";
 import { MockPmsConnector } from "../pms/mock.js";
 import {
@@ -10,11 +15,78 @@ import {
   classifyEnquiryIntent,
   runEnquiryIntake,
 } from "./enquiry-intake.js";
-import { resolveSpendApproval } from "./hitl.js";
+import { gateSpendApproval, resolveSpendApproval } from "./hitl.js";
 import { runMaintenanceNoteCreate } from "./maintenance-note.js";
 
 const OFFICE_ID = "00000000-0000-4000-8000-000000000001";
 const CASE_ID = "00000000-0000-4000-8000-0000000000aa";
+
+type AuditRow = {
+  type: string;
+  officeId: string;
+  caseId?: string;
+  actor: string;
+  payload: Record<string, unknown>;
+};
+type ActivityRow = {
+  type: string;
+  officeId: string;
+  caseId: string;
+  statusLine?: string;
+  payload: Record<string, unknown>;
+};
+
+function makeRecordingHitl(): {
+  bridge: FoundationHitlBridge;
+  audit: AuditRow[];
+  activity: ActivityRow[];
+  cases: Map<string, { takenOverBy: string | null }>;
+} {
+  const audit: AuditRow[] = [];
+  const activity: ActivityRow[] = [];
+  const cases = new Map<string, { takenOverBy: string | null }>([
+    [CASE_ID, { takenOverBy: null }],
+  ]);
+
+  const bridge = createFoundationHitlBridge({
+    store: {
+      async takeover(_officeId, caseId, actor) {
+        const row = cases.get(caseId);
+        if (!row) throw new Error("case_not_found");
+        row.takenOverBy = actor;
+      },
+      async release(_officeId, caseId) {
+        const row = cases.get(caseId);
+        if (!row) throw new Error("case_not_found");
+        row.takenOverBy = null;
+      },
+    },
+    audit: {
+      async append(event) {
+        audit.push({
+          type: event.type,
+          officeId: event.officeId,
+          caseId: event.caseId,
+          actor: event.actor,
+          payload: event.payload,
+        });
+      },
+    },
+    activity: {
+      async emit(event) {
+        activity.push({
+          type: event.type,
+          officeId: event.officeId,
+          caseId: event.caseId,
+          statusLine: event.statusLine,
+          payload: event.payload,
+        });
+      },
+    },
+  });
+
+  return { bridge, audit, activity, cases };
+}
 
 describe("property-office enquiry intake workflow", () => {
   it("classifies maintenance vs sensitive vs general", () => {
@@ -240,5 +312,158 @@ describe("property-office arrears soft-collection", () => {
       officeId: OFFICE_ID,
     });
     assert.equal(result.status, "skipped_no_arrears");
+  });
+});
+
+describe("property-office HITL spend → Foundation bridge", () => {
+  it("gateSpendApproval opens Foundation takeover when pending", async () => {
+    const { bridge, audit, activity, cases } = makeRecordingHitl();
+    const approval = await gateSpendApproval(
+      {
+        kind: "spend_cap",
+        estimatedSpendAud: 1200,
+        spendCapAud: 500,
+        officeId: OFFICE_ID,
+        caseId: CASE_ID,
+        summary: "over-cap trade",
+      },
+      { autoApprove: false, hitl: bridge },
+    );
+
+    assert.equal(approval.approved, false);
+    assert.equal(approval.mode, "foundation");
+    assert.equal(approval.foundationHitl, true);
+    assert.equal(cases.get(CASE_ID)?.takenOverBy, "spend-hitl");
+    assert.equal(audit.map((e) => e.type).join(","), "hitl.takeover");
+    assert.equal(activity.map((e) => e.type).join(","), "agent.paused");
+    assert.equal(activity[0]?.statusLine, "Paused — human takeover");
+    assert.equal(audit[0]?.payload.estimatedSpendAud, 1200);
+  });
+
+  it("releaseSpendHitl clears Foundation takeover and audits release", async () => {
+    const { bridge, audit, activity, cases } = makeRecordingHitl();
+    await gateSpendApproval(
+      {
+        kind: "spend_cap",
+        estimatedSpendAud: 900,
+        spendCapAud: 500,
+        officeId: OFFICE_ID,
+        caseId: CASE_ID,
+      },
+      { autoApprove: false, hitl: bridge },
+    );
+
+    const released = await releaseSpendHitl(bridge, {
+      officeId: OFFICE_ID,
+      caseId: CASE_ID,
+      actor: "office-admin",
+      payload: { decision: "approved" },
+    });
+
+    assert.equal(released.ok, true);
+    assert.equal(cases.get(CASE_ID)?.takenOverBy, null);
+    assert.deepEqual(
+      audit.map((e) => e.type),
+      ["hitl.takeover", "hitl.release"],
+    );
+    assert.deepEqual(
+      activity.map((e) => e.type),
+      ["agent.paused", "agent.listening"],
+    );
+    assert.equal(activity[1]?.statusLine, "Listening");
+    assert.equal(audit[1]?.payload.decision, "approved");
+  });
+
+  it("maintenance spend gate bridges pending approval to Foundation HITL", async () => {
+    const pms = new MockPmsConnector();
+    const seed = (await pms.listEnquiries())[0]!;
+    const { bridge, audit, activity, cases } = makeRecordingHitl();
+
+    const result = await runMaintenanceNoteCreate(
+      pms,
+      {
+        enquiryId: seed.id,
+        body: "Awaiting PM spend approval",
+        estimatedSpendAud: 1200,
+        spendCapAud: 500,
+        autoApprove: false,
+        officeId: OFFICE_ID,
+        caseId: CASE_ID,
+        dedupeKey: "wf-note-hitl",
+      },
+      { hitl: bridge },
+    );
+
+    assert.equal(result.status, "pending_approval");
+    assert.equal(result.approval.mode, "foundation");
+    assert.equal(result.approval.foundationHitl, true);
+    assert.equal(cases.get(CASE_ID)?.takenOverBy, "spend-hitl");
+    assert.ok(audit.some((e) => e.type === "hitl.takeover"));
+    assert.ok(activity.some((e) => e.type === "agent.paused"));
+    assert.equal(pms.listNotes().length, 0);
+
+    await releaseSpendHitl(bridge, {
+      officeId: OFFICE_ID,
+      caseId: CASE_ID,
+      actor: "ops",
+    });
+    assert.equal(cases.get(CASE_ID)?.takenOverBy, null);
+    assert.ok(audit.some((e) => e.type === "hitl.release"));
+    assert.ok(activity.some((e) => e.type === "agent.listening"));
+  });
+
+  it("arrears spend gate bridges pending approval to Foundation HITL", async () => {
+    const pms = new MockPmsConnector();
+    const { bridge, audit, activity, cases } = makeRecordingHitl();
+
+    const result = await runArrearsSoftCollect(
+      pms,
+      {
+        tenancyRef: "tenancy:mock-1",
+        officeId: OFFICE_ID,
+        caseId: CASE_ID,
+        estimatedSpendAud: 900,
+        spendCapAud: 500,
+        autoApprove: false,
+        dedupeKey: "arrears-hitl",
+      },
+      { hitl: bridge },
+    );
+
+    assert.equal(result.status, "pending_approval");
+    assert.equal(result.approval?.mode, "foundation");
+    assert.equal(result.approval?.foundationHitl, true);
+    assert.equal(cases.get(CASE_ID)?.takenOverBy, "spend-hitl");
+    assert.deepEqual(
+      audit.map((e) => e.type),
+      ["hitl.takeover"],
+    );
+    assert.equal(activity[0]?.type, "agent.paused");
+    assert.equal(result.note, null);
+    assert.equal(result.outbound, null);
+
+    await releaseSpendHitl(bridge, {
+      officeId: OFFICE_ID,
+      caseId: CASE_ID,
+      actor: "office-admin",
+    });
+    assert.equal(cases.get(CASE_ID)?.takenOverBy, null);
+    assert.ok(audit.some((e) => e.type === "hitl.release"));
+  });
+
+  it("pending without bridge stays stub and does not pause a case", async () => {
+    const approval = await gateSpendApproval(
+      {
+        kind: "spend_cap",
+        estimatedSpendAud: 900,
+        spendCapAud: 500,
+        officeId: OFFICE_ID,
+        caseId: CASE_ID,
+      },
+      { autoApprove: false },
+    );
+    assert.equal(approval.mode, "stub");
+    assert.equal(approval.foundationHitl, undefined);
+    assert.equal(approval.approved, false);
   });
 });

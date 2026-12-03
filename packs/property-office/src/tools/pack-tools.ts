@@ -1,4 +1,5 @@
 import type { PackToolSpec } from "@ai-employee/foundation-contracts";
+import type { FoundationHitlBridge } from "../foundation/hitl-bridge.js";
 import type { FoundationToolInvoker } from "../foundation/outbound.js";
 import type { PmsConnector } from "../pms/connector.js";
 import {
@@ -27,12 +28,12 @@ export const PROPERTY_OFFICE_TOOL_SPECS: PackToolSpec[] = [
   {
     name: "maintenance_note_create",
     description:
-      "Create a maintenance note on a PMS enquiry; HITL spend-cap stub when over threshold.",
+      "Create a maintenance note on a PMS enquiry; HITL spend-cap gate when over threshold (optional Foundation takeover).",
   },
   {
     name: "arrears_soft_collect",
     description:
-      "Soft-collect arrears: mock PMS balance read, hardship stop, HITL spend stub, optional Foundation send_channel enqueue.",
+      "Soft-collect arrears: mock PMS balance read, hardship stop, HITL spend gate (optional Foundation takeover), optional Foundation send_channel enqueue.",
   },
   {
     name: "pms_read_enquiry",
@@ -55,6 +56,8 @@ export type PackToolHandler = (
 export type PropertyOfficeToolHandlerOptions = {
   /** Optional Foundation ToolBus invoker for send_channel / escalate. */
   foundationTools?: FoundationToolInvoker;
+  /** Optional Foundation HITL bridge for spend-cap takeover/release. */
+  hitl?: FoundationHitlBridge;
 };
 
 /**
@@ -72,12 +75,13 @@ export function createPropertyOfficeToolHandlers(
     },
     maintenance_note_create: async (input) => {
       const parsed = MaintenanceNoteInputSchema.parse(input);
-      return runMaintenanceNoteCreate(pms, parsed);
+      return runMaintenanceNoteCreate(pms, parsed, { hitl: options.hitl });
     },
     arrears_soft_collect: async (input) => {
       const parsed = ArrearsSoftCollectInputSchema.parse(input);
       return runArrearsSoftCollect(pms, parsed, {
         foundationTools: options.foundationTools,
+        hitl: options.hitl,
       });
     },
     pms_read_enquiry: async (input) => {

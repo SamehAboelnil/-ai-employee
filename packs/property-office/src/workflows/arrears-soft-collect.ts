@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FoundationHitlBridge } from "../foundation/hitl-bridge.js";
 import {
   enqueueSoftCollectOutbound,
   type FoundationToolInvoker,
@@ -8,7 +9,7 @@ import type { PmsConnector } from "../pms/connector.js";
 import type { PmsBalance, PmsNote } from "../pms/types.js";
 import {
   DEFAULT_SPEND_CAP_AUD,
-  resolveSpendApproval,
+  gateSpendApproval,
   type HitlApprovalResult,
 } from "./hitl.js";
 
@@ -30,8 +31,10 @@ export const ArrearsSoftCollectInputSchema = z.object({
   estimatedSpendAud: z.number().nonnegative().default(0),
   spendCapAud: z.number().positive().default(DEFAULT_SPEND_CAP_AUD),
   /**
-   * HITL stub: when spend exceeds cap, auto-approve unless false
+   * HITL: when spend exceeds cap, auto-approve unless false
    * (leaves workflow pending without enqueue or PMS note).
+   * With a Foundation HITL bridge + caseId, pending also opens
+   * hitl.takeover for portal Live/audit.
    */
   autoApprove: z.boolean().optional(),
   approvedBy: z.string().optional(),
@@ -45,6 +48,8 @@ export type ArrearsSoftCollectInput = z.infer<
 export type ArrearsSoftCollectDeps = {
   /** Optional Foundation ToolBus invoker (`send_channel` et al.). */
   foundationTools?: FoundationToolInvoker;
+  /** Optional Foundation HITL bridge (takeover/release → Live + audit). */
+  hitl?: FoundationHitlBridge;
 };
 
 const HARDSHIP_HINT =
@@ -96,7 +101,8 @@ export type ArrearsSoftCollectResult =
 
 /**
  * Arrears soft-collection: mock PMS balance → hardship stop → HITL spend
- * stub → optional Foundation `send_channel` enqueue → PMS touch note.
+ * gate (optional Foundation takeover) → optional Foundation `send_channel`
+ * enqueue → PMS touch note.
  */
 export async function runArrearsSoftCollect(
   pms: PmsConnector,
@@ -175,17 +181,20 @@ export async function runArrearsSoftCollect(
     };
   }
 
-  const approval = resolveSpendApproval(
+  const approval = await gateSpendApproval(
     {
       kind: "spend_cap",
       estimatedSpendAud: input.estimatedSpendAud,
       spendCapAud: input.spendCapAud,
       enquiryId: balance.enquiryId,
       summary: `arrears soft-collect ${input.tenancyRef} $${balance.amountDueAud}`,
+      officeId: input.officeId,
+      caseId: input.caseId,
     },
     {
       autoApprove: input.autoApprove,
       approvedBy: input.approvedBy,
+      hitl: deps.hitl,
     },
   );
 

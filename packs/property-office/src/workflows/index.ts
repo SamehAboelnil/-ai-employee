@@ -1,9 +1,11 @@
 export {
   DEFAULT_SPEND_CAP_AUD,
+  gateSpendApproval,
   resolveSpendApproval,
   type HitlApprovalKind,
   type HitlApprovalRequest,
   type HitlApprovalResult,
+  type ResolveSpendApprovalOptions,
 } from "./hitl.js";
 export {
   EnquiryIntakeInputSchema,
@@ -15,6 +17,7 @@ export {
 export {
   MaintenanceNoteInputSchema,
   runMaintenanceNoteCreate,
+  type MaintenanceNoteDeps,
   type MaintenanceNoteInput,
   type MaintenanceNoteResult,
 } from "./maintenance-note.js";

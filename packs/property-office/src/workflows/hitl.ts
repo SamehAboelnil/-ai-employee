@@ -1,7 +1,10 @@
 /**
- * Pack-local HITL approval stub for Property Office workflows.
- * Not wired to Foundation takeover yet — records approval intent only.
+ * Pack-local HITL spend-cap approval for Property Office workflows.
+ * Optionally bridges pending approvals to Foundation hitl.takeover/release
+ * via an injected {@link FoundationHitlBridge} (portal Live + audit).
  */
+
+import type { FoundationHitlBridge } from "../foundation/hitl-bridge.js";
 
 export type HitlApprovalKind = "spend_cap";
 
@@ -11,10 +14,13 @@ export type HitlApprovalRequest = {
   spendCapAud: number;
   enquiryId?: string;
   summary?: string;
+  /** Required to open Foundation takeover when a bridge is injected. */
+  officeId?: string;
+  caseId?: string;
 };
 
 export type HitlApprovalResult = {
-  mode: "stub";
+  mode: "stub" | "foundation";
   kind: HitlApprovalKind;
   required: boolean;
   approved: boolean;
@@ -22,18 +28,31 @@ export type HitlApprovalResult = {
   approvedBy?: string;
   estimatedSpendAud: number;
   spendCapAud: number;
+  /** True when Foundation takeover/release was invoked for this decision. */
+  foundationHitl?: boolean;
+};
+
+export type ResolveSpendApprovalOptions = {
+  autoApprove?: boolean;
+  approvedBy?: string;
+  /**
+   * When pending (over cap and not auto-approved), call Foundation
+   * takeover so Live/audit match channel HITL. No-op when absent.
+   */
+  hitl?: FoundationHitlBridge;
+  /** Actor recorded on Foundation takeover (defaults to spend-hitl). */
+  hitlActor?: string;
 };
 
 export const DEFAULT_SPEND_CAP_AUD = 500;
 
 /**
- * Resolve spend-cap approval.
- * When over cap: approval is required. Stub auto-approves unless
- * `autoApprove` is explicitly false (pending human).
+ * Resolve spend-cap approval (sync stub path).
+ * Prefer {@link gateSpendApproval} when a Foundation HITL bridge may be used.
  */
 export function resolveSpendApproval(
   request: HitlApprovalRequest,
-  options: { autoApprove?: boolean; approvedBy?: string } = {},
+  options: Omit<ResolveSpendApprovalOptions, "hitl" | "hitlActor"> = {},
 ): HitlApprovalResult {
   const required = request.estimatedSpendAud > request.spendCapAud;
   if (!required) {
@@ -70,5 +89,52 @@ export function resolveSpendApproval(
     reason: "pending_human_approval",
     estimatedSpendAud: request.estimatedSpendAud,
     spendCapAud: request.spendCapAud,
+  };
+}
+
+/**
+ * Resolve spend-cap approval and, when pending with a bridge + case ids,
+ * open Foundation HITL takeover (audit `hitl.takeover` + Live pause).
+ */
+export async function gateSpendApproval(
+  request: HitlApprovalRequest,
+  options: ResolveSpendApprovalOptions = {},
+): Promise<HitlApprovalResult> {
+  const base = resolveSpendApproval(request, {
+    autoApprove: options.autoApprove,
+    approvedBy: options.approvedBy,
+  });
+
+  if (!(base.required && !base.approved)) {
+    return base;
+  }
+
+  const bridge = options.hitl;
+  const officeId = request.officeId;
+  const caseId = request.caseId;
+  if (!bridge || !officeId || !caseId) {
+    return base;
+  }
+
+  const actor = options.hitlActor ?? options.approvedBy ?? "spend-hitl";
+  await bridge.takeover({
+    officeId,
+    caseId,
+    actor,
+    reason: "spend_cap",
+    payload: {
+      kind: request.kind,
+      estimatedSpendAud: request.estimatedSpendAud,
+      spendCapAud: request.spendCapAud,
+      enquiryId: request.enquiryId,
+      summary: request.summary,
+    },
+  });
+
+  return {
+    ...base,
+    mode: "foundation",
+    foundationHitl: true,
+    reason: "pending_human_approval",
   };
 }
