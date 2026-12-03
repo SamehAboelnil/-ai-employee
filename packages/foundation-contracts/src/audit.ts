@@ -1,0 +1,32 @@
+import { z } from "zod";
+
+export const AuditEventTypeSchema = z.enum([
+  "case.opened",
+  "disclosure.shown",
+  "message.inbound",
+  "message.outbound",
+  "message.outbound.human",
+  "retrieve.executed",
+  "answer.grounded",
+  "answer.refused",
+  "tool.requested",
+  "tool.completed",
+  "hitl.takeover",
+  "hitl.release",
+  "kb.sync.started",
+  "kb.sync.completed",
+  "kb.sync.failed",
+  "auth.impersonation",
+]);
+export type AuditEventType = z.infer<typeof AuditEventTypeSchema>;
+
+export const AuditEventSchema = z.object({
+  id: z.string().uuid().optional(),
+  officeId: z.string().uuid(),
+  caseId: z.string().uuid().optional(),
+  actor: z.string().min(1),
+  type: AuditEventTypeSchema,
+  payload: z.record(z.unknown()).default({}),
+  createdAt: z.string().datetime().optional(),
+});
+export type AuditEvent = z.infer<typeof AuditEventSchema>;

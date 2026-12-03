@@ -1,0 +1,29 @@
+[
+  {
+    "documentId": "doc-handbook-1",
+    "title": "Office Handbook",
+    "url": "fixture://handbook",
+    "chunks": [
+      {
+        "chunkId": "chunk-hours",
+        "anchor": "hours",
+        "text": "Our office hours are Monday to Friday, 9:00 AM to 5:00 PM Australia/Sydney. We are closed on public holidays."
+      },
+      {
+        "chunkId": "chunk-support",
+        "anchor": "support",
+        "text": "For support, email support@example.com or use the portal chat. Responses are usually within one business day."
+      },
+      {
+        "chunkId": "chunk-privacy",
+        "anchor": "privacy",
+        "text": "We store conversation logs for audit and quality. You may request deletion of your case data via Office Admin."
+      },
+      {
+        "chunkId": "chunk-escalation",
+        "anchor": "escalation",
+        "text": "If the AI employee cannot find an answer in the knowledge base, it will refuse or offer to escalate to a human teammate."
+      }
+    ]
+  }
+]

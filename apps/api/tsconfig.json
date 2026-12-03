@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "composite": true
+  },
+  "include": ["src/**/*"],
+  "references": [
+    { "path": "../../packages/foundation-contracts" },
+    { "path": "../../packages/foundation-db" },
+    { "path": "../../packages/foundation-agent" },
+    { "path": "../../packages/foundation-audit" },
+    { "path": "../../packages/foundation-knowledge" },
+    { "path": "../../packages/foundation-llm" },
+    { "path": "../../packages/foundation-channels" },
+    { "path": "../../packages/foundation-trust" }
+  ]
+}

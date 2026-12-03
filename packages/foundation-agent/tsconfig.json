@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "composite": true
+  },
+  "include": ["src/**/*"],
+  "references": [
+    { "path": "../foundation-contracts" },
+    { "path": "../foundation-knowledge" },
+    { "path": "../foundation-llm" },
+    { "path": "../foundation-audit" }
+  ]
+}

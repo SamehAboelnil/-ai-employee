@@ -1,0 +1,11 @@
+# Foundation packages must stay domain-agnostic.
+# Ban Property / PMS / arrears / tenancy / maintenance verticals here.
+# Reviewers: reject any PR that introduces those concepts under foundation paths.
+
+/packages/foundation-*/ @SamehAboelnil
+/apps/api/ @SamehAboelnil
+/apps/worker/ @SamehAboelnil
+/apps/portal/ @SamehAboelnil
+
+# Packs (future verticals) live outside foundation — never under packages/foundation-*
+/packs/ @SamehAboelnil
