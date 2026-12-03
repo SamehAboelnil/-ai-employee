@@ -3,7 +3,10 @@ import {
   adapterForProvider,
   headerValue,
 } from "@ai-employee/foundation-channels";
-import { verifyWebhookSignature } from "@ai-employee/foundation-trust";
+import {
+  verifyTwilioRequest,
+  verifyWebhookSignature,
+} from "@ai-employee/foundation-trust";
 import { activity, agent, audit, channels } from "../app-context.js";
 import { store } from "../store.js";
 
@@ -29,9 +32,43 @@ function pickTimestamp(
   );
 }
 
+function webhookPublicUrl(req: FastifyRequest, provider: string): string {
+  const base = (
+    process.env.PUBLIC_WEBHOOK_BASE_URL ??
+    process.env.PUBLIC_API_BASE_URL ??
+    ""
+  ).replace(/\/$/, "");
+  if (base) return `${base}/v1/webhooks/${provider}`;
+
+  const proto =
+    headerValue(req.headers, "x-forwarded-proto") ??
+    (req.protocol || "https");
+  const host =
+    headerValue(req.headers, "x-forwarded-host") ??
+    headerValue(req.headers, "host") ??
+    "localhost";
+  return `${proto}://${host}/v1/webhooks/${provider}`;
+}
+
+function asStringParams(body: unknown, raw?: Buffer): Record<string, string> {
+  if (body && typeof body === "object" && !Buffer.isBuffer(body)) {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
+      if (v === undefined || v === null) continue;
+      out[k] = typeof v === "string" ? v : String(v);
+    }
+    if (Object.keys(out).length > 0) return out;
+  }
+  if (raw && raw.length) {
+    return Object.fromEntries(new URLSearchParams(raw.toString("utf8")).entries());
+  }
+  return {};
+}
+
 /**
- * Inbound CPaaS / email webhooks.
- * POST /v1/webhooks/:provider  (twilio | postmark | sms | email)
+ * Inbound CPaaS / email / WhatsApp webhooks.
+ * POST /v1/webhooks/:provider
+ *   twilio | postmark | sms | email | twilio-whatsapp | whatsapp
  * Ack fast; run agent turn in-process for M0 stub.
  */
 export async function webhookRoutes(app: FastifyInstance) {
@@ -53,19 +90,40 @@ export async function webhookRoutes(app: FastifyInstance) {
         string,
         string | string[] | undefined
       >;
-      const secret =
-        process.env.WEBHOOK_SECRET ??
-        process.env.TWILIO_WEBHOOK_SECRET ??
-        process.env.POSTMARK_WEBHOOK_SECRET;
 
-      const ok = verifyWebhookSignature({
-        raw,
-        signature: pickSignature(headers),
-        secret,
-        timestamp: pickTimestamp(headers),
-      });
-      if (!ok) {
-        return reply.code(401).send({ error: "invalid_signature" });
+      const isTwilioWhatsApp =
+        adapter.id === "whatsapp" ||
+        adapter.provider === "twilio-whatsapp" ||
+        provider === "twilio-whatsapp" ||
+        provider === "whatsapp";
+
+      const twilioAuth = process.env.TWILIO_AUTH_TOKEN?.trim();
+      if (isTwilioWhatsApp && twilioAuth) {
+        const params = asStringParams(req.body, withRaw.rawBody);
+        const ok = verifyTwilioRequest({
+          authToken: twilioAuth,
+          signature: headerValue(headers, "x-twilio-signature"),
+          url: webhookPublicUrl(req, provider),
+          params,
+        });
+        if (!ok) {
+          return reply.code(401).send({ error: "invalid_signature" });
+        }
+      } else {
+        const secret =
+          process.env.WEBHOOK_SECRET ??
+          process.env.TWILIO_WEBHOOK_SECRET ??
+          process.env.POSTMARK_WEBHOOK_SECRET;
+
+        const ok = verifyWebhookSignature({
+          raw,
+          signature: pickSignature(headers),
+          secret,
+          timestamp: pickTimestamp(headers),
+        });
+        if (!ok) {
+          return reply.code(401).send({ error: "invalid_signature" });
+        }
       }
 
       let inbound;

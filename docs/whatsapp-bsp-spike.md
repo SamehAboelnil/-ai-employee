@@ -15,33 +15,35 @@
 
 Full decision matrix, COGS, Meta policy risks, and Hire↔env mapping: Project store doc `docs/ai-employee-whatsapp-bsp-spike.md` (coordinator Context).
 
-## Current code (stub only)
+## Current code
 
-- `packages/foundation-channels/src/whatsapp.ts` — `WhatsAppChannelAdapter` returns `whatsapp_spike_not_wired`; parse throws.
-- Portal Hire — row **WhatsApp (spike)** → status `stub`.
-- **Do not** treat Hire connect as a live WhatsApp number. No credentials ⇒ no live WA.
+- `packages/foundation-channels/src/whatsapp.ts` — `WhatsAppChannelAdapter` with Twilio `parseWebhook` (form-urlencoded + JSON) and `send` (Messages API when sandbox/live + credentials).
+- Webhook: `POST /v1/webhooks/twilio-whatsapp` (also `/v1/webhooks/whatsapp`). Twilio signature verified when `TWILIO_AUTH_TOKEN` is set (`PUBLIC_WEBHOOK_BASE_URL` for the signed URL).
+- Portal Hire — **WhatsApp (spike)** / `stub` without credentials; **WhatsApp (sandbox)** when `TWILIO_*` present; **connected** only if `WHATSAPP_MODE=live`.
+- Local tunnel steps: [docs/local-dev.md](local-dev.md) §E.
 
-## Env placeholders (all optional)
+## Env (all optional — unset keeps stub)
 
-See `.env.example`. Defaults keep the adapter in **stub** mode.
+See `.env.example`.
 
 | Variable | Purpose |
 | --- | --- |
 | `WHATSAPP_MODE` | `stub` (default) \| `sandbox` \| `live` |
 | `WHATSAPP_PROVIDER` | `twilio-whatsapp` (recommended) \| `360dialog` \| `meta` |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Twilio REST (unset locally) |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Twilio REST (unset → stub) |
 | `TWILIO_WHATSAPP_FROM` | e.g. `whatsapp:+14155238886` sandbox |
-| `TWILIO_WEBHOOK_SECRET` / `WEBHOOK_SECRET` | Inbound signature verify |
+| `PUBLIC_WEBHOOK_BASE_URL` | HTTPS origin Twilio POSTs to (ngrok/cloudflared) |
+| `TWILIO_WEBHOOK_SECRET` / `WEBHOOK_SECRET` | Generic HMAC for non-Twilio-WA providers |
 
-## Minimal engineering plan (Twilio)
+## Engineering status (Twilio sandbox)
 
-1. Parse Twilio-shaped webhook (`MessageSid`, `From`, `To`, `Body`, optional `OfficeId`) → `InboundEvent` with `channel: "whatsapp"`.
-2. `send` via Twilio Messages API only when `WHATSAPP_MODE=sandbox|live` **and** SID/token/from are set; otherwise keep stub error/ok policy explicit.
-3. Register provider slug `twilio-whatsapp` (avoid colliding with SMS `provider: "twilio"`).
-4. Extend `webhook-shape.test.ts` with a WA fixture — no network.
-5. Hire status: `stub` → `sandbox` → `connected` only after server-side secret check.
+1. ~~Parse Twilio-shaped webhook → `InboundEvent` `channel: "whatsapp"`~~
+2. ~~`send` via Twilio Messages API when mode sandbox/live **and** SID/token/from set~~
+3. ~~Provider slug `twilio-whatsapp` (no collision with SMS `twilio`)~~
+4. ~~`webhook-shape.test.ts` WA fixtures + mocked fetch — no network~~
+5. ~~Hire status: `stub` → `sandbox` → `connected` after server-side secret check~~
 
-**Out of scope:** Property/PMS, Embedded Signup UI, media/templates UI, claiming production WA in copy.
+**Out of scope:** Property/PMS, Embedded Signup UI, media/templates UI, claiming production WA in marketing copy.
 
 ## Meta policy (short)
 

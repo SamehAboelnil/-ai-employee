@@ -36,6 +36,7 @@ export function HireScreen({ onSaved }: Props) {
         await connectChannel("portal");
         await connectChannel("sms");
         await connectChannel("email");
+        await connectChannel("whatsapp");
         const sources = await (
           await import("@/lib/api")
         ).fetchKbSources();
@@ -103,16 +104,27 @@ export function HireScreen({ onSaved }: Props) {
               ["portal", "Portal chat"],
               ["sms", "SMS sandbox"],
               ["email", "Email"],
-              ["whatsapp", "WhatsApp (spike)"],
+              ["whatsapp", "WhatsApp"],
             ] as const
-          ).map(([key, label]) => (
-            <div className="connect-row" key={key}>
-              <span>{label}</span>
-              <span className="status-dot" data-tone="ok">
-                {employee?.channels[key] ?? "—"}
-              </span>
-            </div>
-          ))}
+          ).map(([key, label]) => {
+            const status = employee?.channels[key] ?? "—";
+            const displayLabel =
+              key === "whatsapp"
+                ? status === "sandbox"
+                  ? "WhatsApp (sandbox)"
+                  : status === "connected"
+                    ? "WhatsApp"
+                    : "WhatsApp (spike)"
+                : label;
+            return (
+              <div className="connect-row" key={key}>
+                <span>{displayLabel}</span>
+                <span className="status-dot" data-tone="ok">
+                  {status}
+                </span>
+              </div>
+            );
+          })}
         </div>
 
         <div className="connect-row">

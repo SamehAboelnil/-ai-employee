@@ -3,17 +3,28 @@ import type { ChannelAdapter, ChannelRegistry } from "./adapter.js";
 import { EmailChannelAdapter } from "./email.js";
 import { PortalChannelAdapter } from "./portal.js";
 import { SmsChannelAdapter } from "./sms.js";
-import { WhatsAppChannelAdapter } from "./whatsapp.js";
+import {
+  readTwilioWhatsAppCredentials,
+  resolveWhatsAppMode,
+  resolveWhatsAppProvider,
+  WhatsAppChannelAdapter,
+} from "./whatsapp.js";
 
 export type CreateChannelRegistryOptions = {
   defaultOfficeId: string;
   stub?: boolean;
+  /** Override process.env for tests. */
+  env?: NodeJS.ProcessEnv;
 };
 
-/** Build the M0 channel set: portal + SMS/email stubs + WA spike. */
+/** Build the M0 channel set: portal + SMS/email stubs + WhatsApp (Twilio when creds set). */
 export function createChannelRegistry(
   opts: CreateChannelRegistryOptions,
 ): ChannelRegistry {
+  const env = opts.env ?? process.env;
+  const waCreds = readTwilioWhatsAppCredentials(env);
+  const waMode = resolveWhatsAppMode(env);
+
   return {
     portal: new PortalChannelAdapter(),
     sms: new SmsChannelAdapter({
@@ -26,9 +37,11 @@ export function createChannelRegistry(
     }),
     whatsapp: new WhatsAppChannelAdapter({
       defaultOfficeId: opts.defaultOfficeId,
-      // Spike: always stub until WHATSAPP_* credentials are intentionally wired.
-      mode: "stub",
-      provider: "twilio-whatsapp",
+      mode: waMode,
+      provider: resolveWhatsAppProvider(env),
+      accountSid: waCreds?.accountSid,
+      authToken: waCreds?.authToken,
+      from: waCreds?.from,
     }),
   };
 }

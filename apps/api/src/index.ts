@@ -33,6 +33,22 @@ async function main() {
     },
   );
 
+  // Twilio WhatsApp (and SMS) deliver application/x-www-form-urlencoded.
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "buffer" },
+    (req, body, done) => {
+      try {
+        const raw = body as Buffer;
+        (req as { rawBody?: Buffer }).rawBody = raw;
+        const params = new URLSearchParams(raw.toString("utf8"));
+        done(null, Object.fromEntries(params.entries()));
+      } catch (err) {
+        done(err as Error, undefined);
+      }
+    },
+  );
+
   await app.register(chatRoutes);
   await app.register(officeRoutes);
   await app.register(webhookRoutes);

@@ -22,7 +22,7 @@ export type EmployeeConfig = {
     portal: "connected" | "disconnected";
     sms: "connected" | "stub" | "disconnected";
     email: "connected" | "stub" | "disconnected";
-    whatsapp: "stub" | "disconnected";
+    whatsapp: "stub" | "sandbox" | "connected" | "disconnected";
   };
 };
 
@@ -236,11 +236,15 @@ export class ProtoStore {
     return this.employee;
   }
 
-  connectChannel(type: keyof EmployeeConfig["channels"]) {
+  connectChannel(
+    type: keyof EmployeeConfig["channels"],
+    whatsappStatus?: "stub" | "sandbox" | "connected",
+  ) {
     if (type === "portal") this.employee.channels.portal = "connected";
     else if (type === "sms") this.employee.channels.sms = "stub";
     else if (type === "email") this.employee.channels.email = "stub";
-    else this.employee.channels.whatsapp = "stub";
+    else
+      this.employee.channels.whatsapp = whatsappStatus ?? "stub";
     return this.employee;
   }
 

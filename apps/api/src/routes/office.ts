@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { resolveWhatsAppHireStatus } from "@ai-employee/foundation-channels";
 import { store } from "../store.js";
 
 const EmployeePutSchema = z.object({
@@ -57,8 +58,11 @@ export async function officeRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: "unknown_channel" });
       }
       ConnectSchema.safeParse(req.body ?? {});
+      const whatsappStatus =
+        type === "whatsapp" ? resolveWhatsAppHireStatus() : undefined;
       const employee = store.connectChannel(
         type as "portal" | "sms" | "email" | "whatsapp",
+        whatsappStatus,
       );
       return { ok: true, channels: employee.channels };
     },
