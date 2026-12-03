@@ -177,3 +177,14 @@ export class MockPmsConnector implements PmsConnector {
 export function createMockPmsConnector(seed?: MockPmsSeed): MockPmsConnector {
   return new MockPmsConnector(seed);
 }
+
+/**
+ * Per-office mock SOR for host packs-boot — seed rows use the hired office id
+ * so arrears office checks and maintenance notes match the API case office.
+ */
+export function createOfficeScopedMockPms(officeId: string): MockPmsConnector {
+  return createMockPmsConnector({
+    enquiries: [{ ...DEFAULT_ENQUIRY, officeId }],
+    balances: [{ ...DEFAULT_BALANCE, officeId }],
+  });
+}

@@ -17,6 +17,7 @@ export type {
 export {
   MockPmsConnector,
   createMockPmsConnector,
+  createOfficeScopedMockPms,
   type MockPmsSeed,
 } from "./pms/mock.js";
 export {

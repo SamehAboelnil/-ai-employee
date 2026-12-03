@@ -5,6 +5,7 @@ export {
   loadPackToolHandlers,
   resetPackRuntimeState,
   resolvePackToolHandlers,
+  type PackHitlSinks,
   type PackToolHandlers,
   type ResolvePackToolHandlersOptions,
 } from "./pack-tools.js";
@@ -15,6 +16,12 @@ export {
   type PackToolRoute,
   type RoutePackToolArgs,
 } from "./route-pack-tool.js";
+
+export {
+  createFoundationHitlBridge,
+  releaseSpendHitl,
+  type FoundationHitlBridge,
+} from "@ai-employee/pack-property-office";
 
 /**
  * Register enabled vertical packs into the Foundation registry.

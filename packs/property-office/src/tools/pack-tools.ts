@@ -28,12 +28,12 @@ export const PROPERTY_OFFICE_TOOL_SPECS: PackToolSpec[] = [
   {
     name: "maintenance_note_create",
     description:
-      "Create a maintenance note on a PMS enquiry; HITL spend-cap gate when over threshold (optional Foundation takeover).",
+      "Create a maintenance note on a PMS enquiry; HITL spend-cap gate when over threshold (host injects Foundation takeover bridge).",
   },
   {
     name: "arrears_soft_collect",
     description:
-      "Soft-collect arrears: mock PMS balance read, hardship stop, HITL spend gate (optional Foundation takeover), optional Foundation send_channel enqueue.",
+      "Soft-collect arrears: mock PMS balance read, hardship stop, HITL spend gate (host Foundation takeover), Foundation send_channel enqueue when caseId set.",
   },
   {
     name: "pms_read_enquiry",

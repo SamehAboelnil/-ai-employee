@@ -110,7 +110,13 @@ function buildAgent(): GenericAgent {
       });
     },
     resolveEmployeePackId: async () => store.employee.packId,
-    loadPackToolHandlers,
+    // Always inject Foundation HITL sinks + rely on GenericAgent foundationTools
+    // (live send_channel) when a hired packId is bound — no optional stubs.
+    loadPackToolHandlers: async (args) =>
+      loadPackToolHandlers({
+        ...args,
+        hitlSinks: { store, audit, activity },
+      }),
     routePackTool: routePackToolTurn,
   });
 }
