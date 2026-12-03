@@ -1,6 +1,7 @@
 import type {
   CreatePmsEnquiryInput,
   CreatePmsNoteInput,
+  PmsBalance,
   PmsEnquiry,
   PmsNote,
 } from "./types.js";
@@ -20,4 +21,10 @@ export interface PmsConnector {
 
   /** Create a note on an enquiry (general or maintenance). */
   createNote(input: CreatePmsNoteInput): Promise<PmsNote>;
+
+  /** Read tenancy ledger / arrears balance for soft-collection. */
+  readBalance(tenancyRef: string): Promise<PmsBalance | null>;
+
+  /** Persist hardship/dispute stop so further soft-collection is blocked. */
+  setHardshipStop(tenancyRef: string, stopped: boolean): Promise<PmsBalance>;
 }

@@ -23,7 +23,7 @@ export type PmsEnquiry = {
   createdAt?: string;
 };
 
-export type PmsNoteKind = "general" | "maintenance";
+export type PmsNoteKind = "general" | "maintenance" | "arrears";
 
 export type PmsNote = {
   id: string;
@@ -33,6 +33,23 @@ export type PmsNote = {
   kind?: PmsNoteKind;
   estimatedSpendAud?: number;
   externalRef?: string;
+};
+
+/** Soft-collection ledger signal — pack-local, never under foundation. */
+export type PmsBalance = {
+  tenancyRef: string;
+  officeId: string;
+  amountDueAud: number;
+  daysOverdue: number;
+  currency: "AUD";
+  asOf: string;
+  /** When true, soft-collection must not send reminders. */
+  hardshipStop: boolean;
+  customerRef?: string;
+  contactChannel?: "sms" | "email" | "whatsapp" | "portal";
+  contactTo?: string;
+  /** Optional enquiry id for logging arrears touches as PMS notes. */
+  enquiryId?: string;
 };
 
 export type CreatePmsEnquiryInput = {

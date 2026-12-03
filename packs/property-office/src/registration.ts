@@ -7,7 +7,7 @@ import { PROPERTY_OFFICE_TOOL_SPECS } from "./tools/pack-tools.js";
 export const PROPERTY_OFFICE_PACK_ID = "property-office";
 
 /**
- * PackRegistration for Property Office (M1-V deepen: enquiry + maintenance).
+ * PackRegistration for Property Office (M1-V: enquiry + maintenance + arrears).
  * Domain PMS types stay in this pack; Foundation only sees opaque registration.
  * Live vendor (PropertyMe vs Console Cloud) is TBD — mock PMS only for now.
  */
@@ -24,8 +24,18 @@ export function createPropertyOfficePackRegistration(
         kind: "mock",
         /** Candidates for first live SOR — not chosen yet. */
         vendorCandidates: ["propertyme", "console-cloud"],
-        operations: ["readEnquiry", "createEnquiry", "createNote"],
-        workflows: ["enquiry_intake", "maintenance_note_create"],
+        operations: [
+          "readEnquiry",
+          "createEnquiry",
+          "createNote",
+          "readBalance",
+          "setHardshipStop",
+        ],
+        workflows: [
+          "enquiry_intake",
+          "maintenance_note_create",
+          "arrears_soft_collect",
+        ],
       },
     },
   };

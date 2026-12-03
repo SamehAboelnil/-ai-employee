@@ -1,5 +1,10 @@
 import type { PackToolSpec } from "@ai-employee/foundation-contracts";
+import type { FoundationToolInvoker } from "../foundation/outbound.js";
 import type { PmsConnector } from "../pms/connector.js";
+import {
+  ArrearsSoftCollectInputSchema,
+  runArrearsSoftCollect,
+} from "../workflows/arrears-soft-collect.js";
 import {
   EnquiryIntakeInputSchema,
   runEnquiryIntake,
@@ -25,8 +30,17 @@ export const PROPERTY_OFFICE_TOOL_SPECS: PackToolSpec[] = [
       "Create a maintenance note on a PMS enquiry; HITL spend-cap stub when over threshold.",
   },
   {
+    name: "arrears_soft_collect",
+    description:
+      "Soft-collect arrears: mock PMS balance read, hardship stop, HITL spend stub, optional Foundation send_channel enqueue.",
+  },
+  {
     name: "pms_read_enquiry",
     description: "Read an enquiry from the connected PMS (mock).",
+  },
+  {
+    name: "pms_read_balance",
+    description: "Read a tenancy ledger balance from the connected PMS (mock).",
   },
   {
     name: "pms_create_note",
@@ -38,12 +52,18 @@ export type PackToolHandler = (
   input: Record<string, unknown>,
 ) => Promise<unknown>;
 
+export type PropertyOfficeToolHandlerOptions = {
+  /** Optional Foundation ToolBus invoker for send_channel / escalate. */
+  foundationTools?: FoundationToolInvoker;
+};
+
 /**
  * Build pack-local tool handlers bound to a {@link PmsConnector}.
  * Not registered on Foundation ToolBus (that bus is foundation-only).
  */
 export function createPropertyOfficeToolHandlers(
   pms: PmsConnector,
+  options: PropertyOfficeToolHandlerOptions = {},
 ): Record<string, PackToolHandler> {
   return {
     enquiry_intake: async (input) => {
@@ -54,10 +74,21 @@ export function createPropertyOfficeToolHandlers(
       const parsed = MaintenanceNoteInputSchema.parse(input);
       return runMaintenanceNoteCreate(pms, parsed);
     },
+    arrears_soft_collect: async (input) => {
+      const parsed = ArrearsSoftCollectInputSchema.parse(input);
+      return runArrearsSoftCollect(pms, parsed, {
+        foundationTools: options.foundationTools,
+      });
+    },
     pms_read_enquiry: async (input) => {
       const enquiryId = String(input.enquiryId ?? "");
       if (!enquiryId) throw new Error("pms_read_enquiry: enquiryId required");
       return pms.readEnquiry(enquiryId);
+    },
+    pms_read_balance: async (input) => {
+      const tenancyRef = String(input.tenancyRef ?? "");
+      if (!tenancyRef) throw new Error("pms_read_balance: tenancyRef required");
+      return pms.readBalance(tenancyRef);
     },
     pms_create_note: async (input) => {
       const enquiryId = String(input.enquiryId ?? "");
@@ -65,10 +96,16 @@ export function createPropertyOfficeToolHandlers(
       if (!enquiryId || !body) {
         throw new Error("pms_create_note: enquiryId and body required");
       }
+      const kind =
+        input.kind === "maintenance"
+          ? "maintenance"
+          : input.kind === "arrears"
+            ? "arrears"
+            : "general";
       return pms.createNote({
         enquiryId,
         body,
-        kind: input.kind === "maintenance" ? "maintenance" : "general",
+        kind,
         estimatedSpendAud:
           typeof input.estimatedSpendAud === "number"
             ? input.estimatedSpendAud

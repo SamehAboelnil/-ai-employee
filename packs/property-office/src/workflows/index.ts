@@ -18,3 +18,11 @@ export {
   type MaintenanceNoteInput,
   type MaintenanceNoteResult,
 } from "./maintenance-note.js";
+export {
+  ArrearsSoftCollectInputSchema,
+  detectHardshipStop,
+  runArrearsSoftCollect,
+  type ArrearsSoftCollectDeps,
+  type ArrearsSoftCollectInput,
+  type ArrearsSoftCollectResult,
+} from "./arrears-soft-collect.js";
