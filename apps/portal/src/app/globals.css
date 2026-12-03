@@ -118,6 +118,29 @@ code {
   font-size: 0.82rem;
 }
 
+.office-health-chip {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-soft);
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  margin: 0.15rem 0 0.35rem;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.office-health-chip:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+
+.office-health-chip .status-dot {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
 .rail-nav {
   display: grid;
   gap: 0.25rem;

@@ -99,6 +99,29 @@ export type KbSource = {
   previewCitation: { title: string; section: string; excerpt: string };
 };
 
+/** Office health aggregate (green/orange/red) — admin/ops. */
+export type OfficeHealthTone = "green" | "orange" | "red";
+
+export type OfficeHealthCheck = {
+  id: "runtime" | "channels" | "knowledge" | "agent";
+  tone: OfficeHealthTone;
+  label: string;
+  detail: string;
+};
+
+export type OfficeHealth = {
+  officeId: string;
+  overall: OfficeHealthTone;
+  summary: string;
+  checks: OfficeHealthCheck[];
+  evaluatedAt: string;
+  policy: {
+    kbLagMs: number;
+    agentFreshMs: number;
+    agentStaleMs: number;
+  };
+};
+
 /** Active role for API calls — set by PortalShell via setApiRole. */
 let activeRole: PortalRole = "customer";
 
@@ -147,6 +170,25 @@ export async function fetchEmployee(): Promise<Employee> {
       withAuth(),
     ),
   );
+}
+
+export async function fetchOfficeHealth(): Promise<{ health: OfficeHealth }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/health`,
+      withAuth(),
+    ),
+  );
+}
+
+/** Map aggregate tone → existing portal status-dot data-tone. */
+export function officeHealthTone(
+  tone: OfficeHealthTone | undefined,
+): "ok" | "warn" | "danger" | undefined {
+  if (tone === "green") return "ok";
+  if (tone === "orange") return "warn";
+  if (tone === "red") return "danger";
+  return undefined;
 }
 
 export async function saveEmployee(body: {

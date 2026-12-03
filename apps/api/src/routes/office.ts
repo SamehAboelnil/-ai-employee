@@ -8,6 +8,7 @@ import {
 import { getPack } from "@ai-employee/foundation-contracts";
 import { requireAuth } from "../auth.js";
 import { costMeter } from "../app-context.js";
+import { buildOfficeHealth } from "../office-health-runtime.js";
 import { store } from "../store.js";
 
 const EmployeePutSchema = z.object({
@@ -117,6 +118,22 @@ export async function officeRoutes(app: FastifyInstance) {
         return reply.code(403).send({ error: "office_forbidden" });
       }
       return { meter: costMeter.snapshot(req.params.officeId) };
+    },
+  );
+
+  /**
+   * Office health aggregate — runtime + channels + KB lag + last good turn.
+   * Not process /healthz alone. Auth: cost_meters.read (office_admin + ops).
+   */
+  app.get<{ Params: { officeId: string } }>(
+    "/v1/offices/:officeId/health",
+    { preHandler: requireAuth({ permissions: ["cost_meters.read"] }) },
+    async (req, reply) => {
+      if (req.params.officeId !== store.demo.officeId) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+      const health = await buildOfficeHealth(req.params.officeId);
+      return { health };
     },
   );
 }
