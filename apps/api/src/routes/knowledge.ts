@@ -32,6 +32,8 @@ function portalShapeFromHealth(args: {
 }): KbSourceState {
   const spaceKey =
     typeof args.config.spaceKey === "string" ? args.config.spaceKey : undefined;
+  const folderId =
+    typeof args.config.folderId === "string" ? args.config.folderId : undefined;
   const filename =
     typeof args.config.filename === "string"
       ? args.config.filename
@@ -39,7 +41,9 @@ function portalShapeFromHealth(args: {
         ? args.config.title
         : spaceKey
           ? `Confluence · ${spaceKey}`
-          : `source-${args.id.slice(0, 8)}`;
+          : folderId
+            ? `Google Drive · ${folderId}`
+            : `source-${args.id.slice(0, 8)}`;
   return {
     id: args.id,
     filename,
@@ -93,12 +97,12 @@ export async function knowledgeRoutes(app: FastifyInstance) {
     if (
       parsed.data.type !== "upload" &&
       parsed.data.type !== "url" &&
-      parsed.data.type !== "confluence"
+      parsed.data.type !== "confluence" &&
+      parsed.data.type !== "google_drive"
     ) {
       return reply.code(400).send({
         error: "unsupported_type",
-        message:
-          "Supported: upload, url, confluence (google_drive deferred)",
+        message: "Supported: upload, url, confluence, google_drive",
       });
     }
 
@@ -108,6 +112,16 @@ export async function knowledgeRoutes(app: FastifyInstance) {
         return reply.code(400).send({
           error: "invalid_config",
           message: "confluence requires config.spaceKey",
+        });
+      }
+    }
+
+    if (parsed.data.type === "google_drive") {
+      const folderId = parsed.data.config?.folderId;
+      if (typeof folderId !== "string" || folderId.trim().length === 0) {
+        return reply.code(400).send({
+          error: "invalid_config",
+          message: "google_drive requires config.folderId",
         });
       }
     }

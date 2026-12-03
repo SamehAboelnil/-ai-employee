@@ -29,6 +29,12 @@ export const SECRET_ENV_NAMES = {
   confluenceBaseUrl: "CONFLUENCE_BASE_URL",
   confluenceEmail: "CONFLUENCE_EMAIL",
   confluenceApiToken: "CONFLUENCE_API_TOKEN",
+  googleServiceAccountEmail: "GOOGLE_SERVICE_ACCOUNT_EMAIL",
+  googleServiceAccountPrivateKey: "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
+  googleServiceAccountJson: "GOOGLE_SERVICE_ACCOUNT_JSON",
+  googleOauthClientId: "GOOGLE_OAUTH_CLIENT_ID",
+  googleOauthClientSecret: "GOOGLE_OAUTH_CLIENT_SECRET",
+  googleOauthRefreshToken: "GOOGLE_OAUTH_REFRESH_TOKEN",
   /** Local signed-dev HMAC (optional when DEV_AUTH=1). */
   devAuthSecret: "DEV_AUTH_SECRET",
   clerkSecretKey: "CLERK_SECRET_KEY",

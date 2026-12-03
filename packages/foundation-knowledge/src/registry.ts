@@ -11,6 +11,13 @@ import {
   createConfluenceClient,
   type ConfluenceClient,
 } from "./drivers/confluence-client.js";
+import {
+  GoogleDriveSourceDriver,
+} from "./drivers/google-drive.js";
+import {
+  createGoogleDriveClient,
+  type GoogleDriveClient,
+} from "./drivers/google-drive-client.js";
 import { UploadSourceDriver } from "./drivers/upload.js";
 import { UrlSourceDriver, type UrlFetcher } from "./drivers/url.js";
 import type { KnowledgeSourceDriver } from "./retriever.js";
@@ -38,7 +45,8 @@ export type KnowledgeSourceRegistryOptions = {
   embedder?: Embedder;
   urlFetcher?: UrlFetcher;
   confluenceClient?: ConfluenceClient;
-  /** Register built-in upload + url + confluence drivers (default true). */
+  googleDriveClient?: GoogleDriveClient;
+  /** Register built-in upload + url + confluence + google_drive drivers (default true). */
   registerDefaults?: boolean;
 };
 
@@ -63,6 +71,13 @@ export class KnowledgeSourceRegistry {
           this.store,
           this.embedder,
           opts.confluenceClient ?? createConfluenceClient(),
+        ),
+      );
+      this.registerDriver(
+        new GoogleDriveSourceDriver(
+          this.store,
+          this.embedder,
+          opts.googleDriveClient ?? createGoogleDriveClient(),
         ),
       );
     }
@@ -181,7 +196,14 @@ function redactConfig(config: Record<string, unknown>): Record<string, unknown> 
     "token",
     "password",
     "secret",
+    "privateKey",
+    "clientSecret",
+    "refreshToken",
     "CONFLUENCE_API_TOKEN",
+    "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
+    "GOOGLE_SERVICE_ACCOUNT_JSON",
+    "GOOGLE_OAUTH_CLIENT_SECRET",
+    "GOOGLE_OAUTH_REFRESH_TOKEN",
   ]) {
     if (key in out) delete out[key];
   }
@@ -196,6 +218,7 @@ export function createKnowledgeRegistry(opts?: {
   embedder?: Embedder;
   urlFetcher?: UrlFetcher;
   confluenceClient?: ConfluenceClient;
+  googleDriveClient?: GoogleDriveClient;
 }): KnowledgeSourceRegistry {
   const mode =
     opts?.mode ??
@@ -208,6 +231,7 @@ export function createKnowledgeRegistry(opts?: {
       embedder: opts?.embedder,
       urlFetcher: opts?.urlFetcher,
       confluenceClient: opts?.confluenceClient,
+      googleDriveClient: opts?.googleDriveClient,
     });
   }
 
@@ -216,5 +240,6 @@ export function createKnowledgeRegistry(opts?: {
     embedder: opts?.embedder,
     urlFetcher: opts?.urlFetcher,
     confluenceClient: opts?.confluenceClient,
+    googleDriveClient: opts?.googleDriveClient,
   });
 }

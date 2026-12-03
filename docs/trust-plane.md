@@ -30,8 +30,9 @@ Env anchors: `AWS_REGION`, `BEDROCK_REGION`, `S3_REGION` — all default `ap-sou
 | `ANTHROPIC_API_KEY` | Non-AU fallback only | never required | SM + flag |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Local S3 mock | test/test | IAM role in AWS |
 | `CONFLUENCE_BASE_URL` / `CONFLUENCE_EMAIL` / `CONFLUENCE_API_TOKEN` | Confluence Cloud REST | unset + `CONFLUENCE_MODE=mock` | SM office or shared |
+| `GOOGLE_SERVICE_ACCOUNT_*` / `GOOGLE_OAUTH_*` | Google Drive sync (prefer service account) | unset + `GOOGLE_DRIVE_MODE=mock` | SM office or shared |
 
-Canonical constants live in `@ai-employee/foundation-trust` (`SECRET_ENV_NAMES`, `readSecretEnv`). Suggested SM prefixes: `ai-employee/shared/…`, `ai-employee/office/<officeId>/…` (Confluence: `…/confluence`).
+Canonical constants live in `@ai-employee/foundation-trust` (`SECRET_ENV_NAMES`, `readSecretEnv`). Suggested SM prefixes: `ai-employee/shared/…`, `ai-employee/office/<officeId>/…` (Confluence: `…/confluence`; Drive: `…/google_drive`).
 
 **Rules:** never put secrets in Case JSON, prompts, or audit payloads. Compose stays `.env`; AWS injects the **same names**.
 

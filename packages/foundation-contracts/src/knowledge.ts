@@ -57,6 +57,19 @@ export type ConfluenceSourceConfig = z.infer<
   typeof ConfluenceSourceConfigSchema
 >;
 
+export const GoogleDriveSourceConfigSchema = z.object({
+  folderId: z.string().min(1),
+  fileIds: z.array(z.string().min(1)).optional(),
+  title: z.string().optional(),
+  limit: z.number().int().positive().max(500).optional(),
+  mimeTypes: z.array(z.string().min(1)).optional(),
+  /** Document-only hint; credentials stay in GOOGLE_* / Secrets Manager. */
+  secretsRef: z.string().optional(),
+});
+export type GoogleDriveSourceConfig = z.infer<
+  typeof GoogleDriveSourceConfigSchema
+>;
+
 export const RegisterKnowledgeSourceSchema = z.object({
   type: KnowledgeSourceTypeSchema,
   config: z.record(z.unknown()).default({}),

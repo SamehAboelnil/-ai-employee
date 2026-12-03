@@ -1,0 +1,30 @@
+{
+  "folderId": "mock-folder-handbook",
+  "folderName": "Demo Handbook Drive",
+  "files": [
+    {
+      "id": "gdoc-hours",
+      "name": "Office Hours",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-03-01T00:00:00.000Z",
+      "webViewLink": "https://docs.google.com/document/d/gdoc-hours/edit",
+      "content": "# Hours\n\nOur office hours are Monday to Friday, 9:00 AM to 5:00 PM Australia/Sydney. We are closed on public holidays.\n"
+    },
+    {
+      "id": "gdoc-support",
+      "name": "Support and Escalation",
+      "mimeType": "text/markdown",
+      "modifiedTime": "2026-03-01T00:00:00.000Z",
+      "webViewLink": "https://drive.google.com/file/d/gdoc-support/view",
+      "content": "# Support\n\nFor support, email support@example.com or use the portal chat. Responses are usually same business day.\n\n# Escalation\n\nIf the AI cannot find an answer it will escalate to a human. You can also ask to speak with a person at any time.\n"
+    },
+    {
+      "id": "gdoc-privacy",
+      "name": "Privacy Notice",
+      "mimeType": "text/plain",
+      "modifiedTime": "2026-03-01T00:00:00.000Z",
+      "webViewLink": "https://drive.google.com/file/d/gdoc-privacy/view",
+      "content": "# Privacy\n\nWe only use your messages to answer questions from the connected handbook. Do not send passwords or payment card numbers in chat.\n"
+    }
+  ]
+}

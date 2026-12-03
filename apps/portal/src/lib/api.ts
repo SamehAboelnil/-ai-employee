@@ -189,7 +189,7 @@ export async function syncKb(id: string): Promise<{ ok: boolean; source: KbSourc
 }
 
 export async function registerKbSource(body: {
-  type: "upload" | "url" | "confluence";
+  type: "upload" | "url" | "confluence" | "google_drive";
   config: Record<string, unknown>;
 }): Promise<{ id: string; type: string; status: string }> {
   return json(

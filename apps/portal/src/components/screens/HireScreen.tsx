@@ -19,9 +19,11 @@ export function HireScreen({ onSaved }: Props) {
   const [name, setName] = useState("Alex");
   const [jobScope, setJobScope] = useState("");
   const [spaceKey, setSpaceKey] = useState("HANDBOOK");
+  const [folderId, setFolderId] = useState("mock-folder-handbook");
   const [confluenceSource, setConfluenceSource] = useState<KbSource | null>(
     null,
   );
+  const [driveSource, setDriveSource] = useState<KbSource | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -37,6 +39,8 @@ export function HireScreen({ onSaved }: Props) {
       .then((r) => {
         const cf = r.sources.find((s) => s.type === "confluence");
         if (cf) setConfluenceSource(cf);
+        const gd = r.sources.find((s) => s.type === "google_drive");
+        if (gd) setDriveSource(gd);
       })
       .catch(() => {
         /* KB list is optional on first paint */
@@ -65,6 +69,18 @@ export function HireScreen({ onSaved }: Props) {
           confluenceId = created.id;
         }
 
+        let driveId = driveSource?.id;
+        if (!driveId && folderId.trim()) {
+          const created = await registerKbSource({
+            type: "google_drive",
+            config: {
+              folderId: folderId.trim(),
+              title: `Google Drive · ${folderId.trim()}`,
+            },
+          });
+          driveId = created.id;
+        }
+
         const sources = await fetchKbSources();
         const cf =
           sources.sources.find((s) => s.id === confluenceId) ??
@@ -72,7 +88,17 @@ export function HireScreen({ onSaved }: Props) {
         if (cf) {
           const synced = await syncKb(cf.id);
           setConfluenceSource(synced.source);
-        } else {
+        }
+
+        const gd =
+          sources.sources.find((s) => s.id === driveId) ??
+          sources.sources.find((s) => s.type === "google_drive");
+        if (gd) {
+          const synced = await syncKb(gd.id);
+          setDriveSource(synced.source);
+        }
+
+        if (!cf && !gd) {
           const fixtureId = sources.sources[0]?.id;
           if (fixtureId) await syncKb(fixtureId);
         }
@@ -87,6 +113,7 @@ export function HireScreen({ onSaved }: Props) {
   }
 
   const confluenceStatus = confluenceSource?.status ?? "not connected";
+  const driveStatus = driveSource?.status ?? "not connected";
 
   return (
     <section>
@@ -205,10 +232,32 @@ export function HireScreen({ onSaved }: Props) {
               {confluenceStatus}
             </span>
           </div>
+          <div className="field" style={{ marginTop: "0.75rem" }}>
+            <label htmlFor="hire-drive-folder">
+              Google Drive folder id (second KB)
+            </label>
+            <input
+              id="hire-drive-folder"
+              value={folderId}
+              onChange={(e) => setFolderId(e.target.value)}
+              placeholder="mock-folder-handbook"
+              disabled={Boolean(driveSource)}
+            />
+          </div>
+          <div className="connect-row">
+            <span>Google Drive</span>
+            <span
+              className="status-dot"
+              data-tone={driveSource?.status === "healthy" ? "ok" : undefined}
+            >
+              {driveStatus}
+            </span>
+          </div>
           <p className="quiet" style={{ marginTop: "0.35rem", fontSize: "0.85rem" }}>
-            Default <code>CONFLUENCE_MODE=mock</code> syncs fixture pages (no
-            live Atlassian). Set live credentials in <code>.env</code> for a
-            real space.
+            Defaults <code>CONFLUENCE_MODE=mock</code> /{" "}
+            <code>GOOGLE_DRIVE_MODE=mock</code> sync fixture docs (no live
+            network). Set live credentials in <code>.env</code> for real spaces
+            or folders.
           </p>
         </div>
 
