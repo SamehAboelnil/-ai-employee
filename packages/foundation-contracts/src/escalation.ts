@@ -71,3 +71,18 @@ export function isCustomerEscalateRequest(text: string): boolean {
   }
   return false;
 }
+
+/**
+ * Closed HITL release resolution outcomes (AE-63).
+ * Optional on `hitl.release` so Audit/metrics can count resolution mix
+ * without a ticketing product.
+ */
+export const HitlReleaseResolutionSchema = z.enum([
+  "resolved_customer",
+  "approved_spend",
+  "declined_spend",
+  "handed_back",
+  "policy_promoted",
+  "other",
+]);
+export type HitlReleaseResolution = z.infer<typeof HitlReleaseResolutionSchema>;

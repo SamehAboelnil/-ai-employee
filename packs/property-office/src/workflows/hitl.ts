@@ -47,6 +47,21 @@ export type ResolveSpendApprovalOptions = {
 export const DEFAULT_SPEND_CAP_AUD = 500;
 
 /**
+ * Demo-honest default for over-cap spend.
+ * `PROPERTY_SPEND_AUTO_APPROVE=true` restores stub auto-approve;
+ * unset / false → pending HITL (pilot-visible Live pause).
+ */
+export function defaultSpendAutoApprove(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const raw = env.PROPERTY_SPEND_AUTO_APPROVE?.trim().toLowerCase();
+  if (raw === "true" || raw === "1" || raw === "yes") return true;
+  if (raw === "false" || raw === "0" || raw === "no") return false;
+  // Demo profile: pending human approval when over cap.
+  return false;
+}
+
+/**
  * Resolve spend-cap approval (sync stub path).
  * Prefer {@link gateSpendApproval} when a Foundation HITL bridge may be used.
  */
@@ -67,7 +82,10 @@ export function resolveSpendApproval(
     };
   }
 
-  const autoApprove = options.autoApprove !== false;
+  const autoApprove =
+    options.autoApprove !== undefined
+      ? options.autoApprove
+      : defaultSpendAutoApprove();
   if (autoApprove) {
     return {
       mode: "stub",

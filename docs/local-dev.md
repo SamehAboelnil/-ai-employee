@@ -129,7 +129,16 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
   -d '{"message":"What is the CEO sandwich preference xyzzy?"}' | jq .
 ```
 
-Expect `outcome: "refused"` (or `escalated` if `AGENT_EMPTY_RETRIEVE_POLICY=escalate`).
+Expect `outcome: "refused"` (or `escalated` if Hire/office `emptyRetrievePolicy=escalate`, or env `AGENT_EMPTY_RETRIEVE_POLICY=escalate` as fallback only).
+
+Flip without restart (Hire UI or):
+
+```bash
+curl -s -X PUT "http://localhost:3001/v1/offices/$OFFICE/employee" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
+  -d '{"emptyRetrievePolicy":"escalate"}' | jq .
+```
 
 ### B2. Customer request escalate (Chat CTA)
 
@@ -149,6 +158,7 @@ curl -s -H 'x-ai-employee-role: office_admin' \
 
 1. Portal → **Office Admin** or **Ops** → **Live** → open the case → **Take over**
 2. **Audit** → confirm `hitl.takeover` with `reason` (default `boss_manual`) and prior grounded/refuse/escalated events; header shows time-to / time-in HITL
+3. **Release** with an outcome (e.g. Handed back / Approved spend) — Audit `hitl.release.payload.resolution`
 
 ```bash
 CASE=<caseId from chat>
@@ -156,9 +166,30 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/takeover" 
   -H 'content-type: application/json' \
   -H 'x-ai-employee-role: office_admin' \
   -d '{"actor":"office-admin","reason":"boss_manual"}' | jq .
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/release" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
+  -d '{"actor":"office-admin","resolution":"handed_back"}' | jq .
 curl -s -H 'x-ai-employee-role: office_admin' \
   "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 ```
+
+### C1b. Spend-cap demo (Property pack — Live pause)
+
+Hire **Property Office**, leave `PROPERTY_SPEND_AUTO_APPROVE` unset/false (demo-honest). Then either:
+
+1. **Chat** as customer: `Emergency plumber quote $900 over spend cap` → mock route opens `maintenance_note_create` over $500 → Live shows spend-cap pause
+2. Or Ops invoke (same path smoke uses):
+
+```bash
+# after hire packId=property-office + a caseId
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/agent/tools/invoke" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: office_admin' \
+  -d '{"tool":"maintenance_note_create","caseId":"'"$CASE"'","input":{"enquiryId":"enq_mock_1","body":"Over-cap trade","estimatedSpendAud":900,"spendCapAud":500,"officeId":"'"$OFFICE"'","caseId":"'"$CASE"'"}}' | jq .
+```
+
+Release with `resolution: "approved_spend"` (or declined). Set `PROPERTY_SPEND_AUTO_APPROVE=true` only for stub-happy unit paths.
 
 ### C2. Save as policy (HITL reply → KB draft → approve → sync)
 

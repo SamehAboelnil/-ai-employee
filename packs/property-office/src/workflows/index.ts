@@ -1,5 +1,6 @@
 export {
   DEFAULT_SPEND_CAP_AUD,
+  defaultSpendAutoApprove,
   gateSpendApproval,
   resolveSpendApproval,
   type HitlApprovalKind,

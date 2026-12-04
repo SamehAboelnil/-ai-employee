@@ -180,6 +180,24 @@ describe("property-office maintenance note + HITL stub", () => {
     assert.equal(result.approved, true);
     assert.equal(result.mode, "stub");
   });
+
+  it("demo-honest default leaves over-cap spend pending", () => {
+    const prev = process.env.PROPERTY_SPEND_AUTO_APPROVE;
+    delete process.env.PROPERTY_SPEND_AUTO_APPROVE;
+    try {
+      const result = resolveSpendApproval({
+        kind: "spend_cap",
+        estimatedSpendAud: 900,
+        spendCapAud: 500,
+      });
+      assert.equal(result.required, true);
+      assert.equal(result.approved, false);
+      assert.equal(result.reason, "pending_human_approval");
+    } finally {
+      if (prev === undefined) delete process.env.PROPERTY_SPEND_AUTO_APPROVE;
+      else process.env.PROPERTY_SPEND_AUTO_APPROVE = prev;
+    }
+  });
 });
 
 describe("property-office arrears soft-collection", () => {

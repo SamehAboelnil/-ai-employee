@@ -13,7 +13,17 @@ import {
   takeover,
   type ActivityEvent,
   type CaseDetail,
+  type HitlReleaseResolution,
 } from "@/lib/api";
+
+const RELEASE_RESOLUTIONS: { id: HitlReleaseResolution; label: string }[] = [
+  { id: "handed_back", label: "Handed back to AI" },
+  { id: "resolved_customer", label: "Resolved with customer" },
+  { id: "approved_spend", label: "Approved spend" },
+  { id: "declined_spend", label: "Declined spend" },
+  { id: "policy_promoted", label: "Policy promoted" },
+  { id: "other", label: "Other" },
+];
 
 type Props = {
   caseId?: string;
@@ -101,6 +111,8 @@ export function LiveScreen({
   );
   const [lastDraftId, setLastDraftId] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [releaseResolution, setReleaseResolution] =
+    useState<HitlReleaseResolution>("handed_back");
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -242,7 +254,11 @@ export function LiveScreen({
     if (!caseId) return;
     startTransition(async () => {
       try {
-        await releaseCase(caseId, role === "ops" ? "ops" : "office-admin");
+        await releaseCase(
+          caseId,
+          role === "ops" ? "ops" : "office-admin",
+          releaseResolution,
+        );
         await refresh(caseId);
         await refreshCases();
         onOfficeActivity?.();
@@ -476,6 +492,24 @@ export function LiveScreen({
                     >
                       Send as human
                     </button>
+                    <div className="field" style={{ marginTop: "0.75rem" }}>
+                      <label htmlFor="release-resolution">Release outcome</label>
+                      <select
+                        id="release-resolution"
+                        value={releaseResolution}
+                        onChange={(e) =>
+                          setReleaseResolution(
+                            e.target.value as HitlReleaseResolution,
+                          )
+                        }
+                      >
+                        {RELEASE_RESOLUTIONS.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     <button
                       className={
                         spendPause.active ? "btn-primary" : "btn-secondary"

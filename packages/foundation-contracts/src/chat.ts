@@ -20,6 +20,8 @@ export const PortalChatResponseSchema = z.object({
         excerpt: z.string(),
         score: z.number(),
         anchor: z.string().optional(),
+        /** Knowledge sync time — Chat drawer surfaces for SA G6 stale UX. */
+        syncedAt: z.string().datetime().optional(),
       }),
     )
     .default([]),

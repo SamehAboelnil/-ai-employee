@@ -2,11 +2,22 @@
 
 import { useState, useTransition } from "react";
 import {
+  formatAedt,
   postChat,
   requestEscalate,
   type Citation,
   type ChatResult,
 } from "@/lib/api";
+
+/** Quiet stale hint when sync age exceeds office KB lag window (24h default). */
+const KB_STALE_MS = 24 * 60 * 60 * 1000;
+
+function citationStale(syncedAt?: string): boolean {
+  if (!syncedAt) return false;
+  const ms = Date.parse(syncedAt);
+  if (Number.isNaN(ms)) return false;
+  return Date.now() - ms > KB_STALE_MS;
+}
 
 type ThreadItem =
   | { kind: "customer"; body: string }
@@ -220,6 +231,12 @@ export function ChatScreen({
             </button>
           </div>
           <p style={{ margin: "0.6rem 0 0", lineHeight: 1.45 }}>{drawer.excerpt}</p>
+          {drawer.syncedAt ? (
+            <p className="quiet" style={{ margin: "0.55rem 0 0", fontSize: "0.85rem" }}>
+              Last sync {formatAedt(drawer.syncedAt)} (Australia/Sydney)
+              {citationStale(drawer.syncedAt) ? " · may be stale" : ""}
+            </p>
+          ) : null}
         </div>
       ) : null}
 

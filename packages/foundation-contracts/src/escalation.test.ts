@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  HitlReleaseResolutionSchema,
   isCustomerEscalateRequest,
   normalizeEscalationReason,
 } from "./escalation.js";
@@ -45,6 +46,19 @@ describe("isCustomerEscalateRequest", () => {
         "What happens if the AI employee cannot find an answer in the knowledge base?",
       ),
       false,
+    );
+  });
+});
+
+describe("HitlReleaseResolutionSchema", () => {
+  it("accepts the closed release outcome enum", () => {
+    assert.equal(
+      HitlReleaseResolutionSchema.parse("approved_spend"),
+      "approved_spend",
+    );
+    assert.equal(
+      HitlReleaseResolutionSchema.parse("handed_back"),
+      "handed_back",
     );
   });
 });

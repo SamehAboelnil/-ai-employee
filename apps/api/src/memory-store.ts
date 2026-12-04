@@ -155,7 +155,12 @@ export class MemoryRuntimeStore implements RuntimeStore {
   }
 
   async updateEmployee(
-    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope" | "packId">>,
+    patch: Partial<
+      Pick<
+        EmployeeConfig,
+        "name" | "jobScope" | "packId" | "emptyRetrievePolicy"
+      >
+    >,
   ): Promise<EmployeeConfig> {
     if (patch.name) {
       this.employee.name = patch.name;
@@ -164,7 +169,59 @@ export class MemoryRuntimeStore implements RuntimeStore {
     }
     if (patch.jobScope) this.employee.jobScope = patch.jobScope;
     if (patch.packId !== undefined) this.employee.packId = patch.packId;
+    if (patch.emptyRetrievePolicy !== undefined) {
+      this.employee.emptyRetrievePolicy = patch.emptyRetrievePolicy;
+    }
     return this.employee;
+  }
+
+  async offboardOffice(officeId: string): Promise<{
+    cleared: {
+      cases: number;
+      messages: number;
+      policyDrafts: number;
+      channelBindings: number;
+      knowledgeSources: number;
+    };
+  }> {
+    const caseIds = [...this.cases.values()]
+      .filter((c) => c.officeId === officeId)
+      .map((c) => c.id);
+    for (const id of caseIds) this.cases.delete(id);
+    const beforeMsg = this.messages.length;
+    this.messages = this.messages.filter((m) => m.officeId !== officeId);
+    const draftIds = [...this.policyDrafts.values()]
+      .filter((d) => d.officeId === officeId)
+      .map((d) => d.id);
+    for (const id of draftIds) this.policyDrafts.delete(id);
+    this.internalTasks = this.internalTasks.filter(
+      (t) => t.officeId !== officeId,
+    );
+    // Channel hire chrome resets to disconnected stubs for this demo office.
+    if (officeId === this.demo.officeId) {
+      this.employee.channels = {
+        portal: "disconnected",
+        sms: "stub",
+        email: "stub",
+        whatsapp: "stub",
+      };
+      this.kb = {
+        ...this.kb,
+        status: "failed",
+        chunkCount: 0,
+        syncedAt: null,
+        lastJob: null,
+      };
+    }
+    return {
+      cleared: {
+        cases: caseIds.length,
+        messages: beforeMsg - this.messages.length,
+        policyDrafts: draftIds.length,
+        channelBindings: officeId === this.demo.officeId ? 4 : 0,
+        knowledgeSources: officeId === this.demo.officeId ? 1 : 0,
+      },
+    };
   }
 
   async connectChannel(

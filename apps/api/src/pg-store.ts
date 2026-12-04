@@ -1,14 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  activityEvents,
   cases,
   channelBindings,
+  costMeters,
   createDb,
   employees,
   ensureDemoOfficeSeed,
   enqueueOutbox,
   internalTasks,
+  knowledgeChunks,
+  knowledgeDocuments,
+  knowledgeSources,
   messages,
+  offices,
   policyDrafts,
   type Db,
 } from "@ai-employee/foundation-db";
@@ -16,6 +22,7 @@ import type { PolicyDraft } from "@ai-employee/foundation-contracts";
 import type {
   CaseRow,
   DemoOffice,
+  EmptyRetrievePolicy,
   EmployeeConfig,
   InternalTaskRow,
   KbSourceState,
@@ -27,6 +34,18 @@ import {
   defaultKb,
   demoIdsFromEnv,
 } from "./store-types.js";
+
+type OfficePolicyJson = {
+  emptyRetrievePolicy?: EmptyRetrievePolicy;
+  [key: string]: unknown;
+};
+
+function asOfficePolicy(value: unknown): OfficePolicyJson {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as OfficePolicyJson;
+  }
+  return {};
+}
 
 type MetaJson = {
   lastInbound?: string;
@@ -159,18 +178,31 @@ export class PostgresRuntimeStore implements RuntimeStore {
       }
     }
 
+    const [office] = await this.db
+      .select()
+      .from(offices)
+      .where(eq(offices.id, this.demo.officeId))
+      .limit(1);
+    const policy = asOfficePolicy(office?.policyJson);
+    const emptyRetrievePolicy =
+      policy.emptyRetrievePolicy === "escalate" ||
+      policy.emptyRetrievePolicy === "refuse"
+        ? policy.emptyRetrievePolicy
+        : undefined;
+
     if (emp) {
       this.demo.employeeName = emp.name;
       this.employee = {
         name: emp.name,
         jobScope: emp.jobScopeText,
         packId: emp.packId ?? null,
+        emptyRetrievePolicy,
         avatarInitial: emp.name.slice(0, 1).toUpperCase(),
         status: asEmployeeStatus(emp.status),
         channels,
       };
     } else {
-      this.employee = { ...this.employee, channels };
+      this.employee = { ...this.employee, channels, emptyRetrievePolicy };
     }
   }
 
@@ -386,12 +418,21 @@ export class PostgresRuntimeStore implements RuntimeStore {
   }
 
   async updateEmployee(
-    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope" | "packId">>,
+    patch: Partial<
+      Pick<
+        EmployeeConfig,
+        "name" | "jobScope" | "packId" | "emptyRetrievePolicy"
+      >
+    >,
   ): Promise<EmployeeConfig> {
     const nextName = patch.name ?? this.employee.name;
     const nextScope = patch.jobScope ?? this.employee.jobScope;
     const nextPackId =
       patch.packId !== undefined ? patch.packId : this.employee.packId;
+    const nextEmpty =
+      patch.emptyRetrievePolicy !== undefined
+        ? patch.emptyRetrievePolicy
+        : this.employee.emptyRetrievePolicy;
     await this.db
       .update(employees)
       .set({
@@ -400,12 +441,149 @@ export class PostgresRuntimeStore implements RuntimeStore {
         packId: nextPackId,
       })
       .where(eq(employees.id, this.demo.employeeId));
+
+    if (patch.emptyRetrievePolicy !== undefined) {
+      const [office] = await this.db
+        .select()
+        .from(offices)
+        .where(eq(offices.id, this.demo.officeId))
+        .limit(1);
+      const policy = asOfficePolicy(office?.policyJson);
+      const nextPolicy: OfficePolicyJson = { ...policy };
+      if (patch.emptyRetrievePolicy == null) {
+        delete nextPolicy.emptyRetrievePolicy;
+      } else {
+        nextPolicy.emptyRetrievePolicy = patch.emptyRetrievePolicy;
+      }
+      await this.db
+        .update(offices)
+        .set({ policyJson: nextPolicy })
+        .where(eq(offices.id, this.demo.officeId));
+    }
+
     this.demo.employeeName = nextName;
     this.employee.name = nextName;
     this.employee.jobScope = nextScope;
     this.employee.packId = nextPackId;
+    this.employee.emptyRetrievePolicy = nextEmpty;
     this.employee.avatarInitial = nextName.slice(0, 1).toUpperCase();
     return this.employee;
+  }
+
+  async offboardOffice(officeId: string): Promise<{
+    cleared: {
+      cases: number;
+      messages: number;
+      policyDrafts: number;
+      channelBindings: number;
+      knowledgeSources: number;
+    };
+  }> {
+    const caseRows = await this.db
+      .select({ id: cases.id })
+      .from(cases)
+      .where(eq(cases.officeId, officeId));
+    const caseIds = caseRows.map((c) => c.id);
+
+    const msgRows = await this.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(eq(messages.officeId, officeId));
+    if (msgRows.length) {
+      await this.db.delete(messages).where(eq(messages.officeId, officeId));
+    }
+
+    await this.db
+      .delete(activityEvents)
+      .where(eq(activityEvents.officeId, officeId));
+
+    const draftRows = await this.db
+      .select({ id: policyDrafts.id })
+      .from(policyDrafts)
+      .where(eq(policyDrafts.officeId, officeId));
+    if (draftRows.length) {
+      await this.db
+        .delete(policyDrafts)
+        .where(eq(policyDrafts.officeId, officeId));
+    }
+
+    await this.db
+      .delete(internalTasks)
+      .where(eq(internalTasks.officeId, officeId));
+
+    if (caseIds.length) {
+      await this.db.delete(cases).where(eq(cases.officeId, officeId));
+    }
+
+    const sourceRows = await this.db
+      .select({ id: knowledgeSources.id })
+      .from(knowledgeSources)
+      .where(eq(knowledgeSources.officeId, officeId));
+    const sourceIds = sourceRows.map((s) => s.id);
+    if (sourceIds.length) {
+      const docs = await this.db
+        .select({ id: knowledgeDocuments.id })
+        .from(knowledgeDocuments)
+        .where(inArray(knowledgeDocuments.sourceId, sourceIds));
+      const docIds = docs.map((d) => d.id);
+      if (docIds.length) {
+        await this.db
+          .delete(knowledgeChunks)
+          .where(inArray(knowledgeChunks.documentId, docIds));
+        await this.db
+          .delete(knowledgeDocuments)
+          .where(inArray(knowledgeDocuments.id, docIds));
+      }
+      await this.db
+        .delete(knowledgeSources)
+        .where(eq(knowledgeSources.officeId, officeId));
+    }
+
+    const bindingRows = await this.db
+      .select({ id: channelBindings.id })
+      .from(channelBindings)
+      .where(eq(channelBindings.officeId, officeId));
+    if (bindingRows.length) {
+      await this.db
+        .delete(channelBindings)
+        .where(eq(channelBindings.officeId, officeId));
+    }
+
+    await this.db.delete(costMeters).where(eq(costMeters.officeId, officeId));
+
+    await this.db
+      .update(offices)
+      .set({
+        status: "offboarded",
+        policyJson: sql`COALESCE(${offices.policyJson}, '{}'::jsonb) || '{"offboarded":true}'::jsonb`,
+      })
+      .where(eq(offices.id, officeId));
+
+    if (officeId === this.demo.officeId) {
+      this.employee.channels = {
+        portal: "disconnected",
+        sms: "stub",
+        email: "stub",
+        whatsapp: "stub",
+      };
+      this.kb = {
+        ...this.kb,
+        status: "failed",
+        chunkCount: 0,
+        syncedAt: null,
+        lastJob: null,
+      };
+    }
+
+    return {
+      cleared: {
+        cases: caseIds.length,
+        messages: msgRows.length,
+        policyDrafts: draftRows.length,
+        channelBindings: bindingRows.length,
+        knowledgeSources: sourceIds.length,
+      },
+    };
   }
 
   async connectChannel(

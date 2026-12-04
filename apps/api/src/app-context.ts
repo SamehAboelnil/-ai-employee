@@ -10,12 +10,16 @@ import {
   type ChannelRegistry,
 } from "@ai-employee/foundation-channels";
 import { createLlmGateway } from "@ai-employee/foundation-llm";
-import { InMemoryCostMeter } from "@ai-employee/foundation-trust";
+import {
+  InMemoryCostMeter,
+  type CostMeter,
+} from "@ai-employee/foundation-trust";
 import {
   loadPackToolHandlers,
   registerEnabledPacks,
   routePackToolTurn,
 } from "@ai-employee/packs-boot";
+import { createCostMeter } from "./cost-meter-runtime.js";
 import { createChatRetriever } from "./knowledge-runtime.js";
 import { enqueueChannelSend } from "./outbox-runtime.js";
 import {
@@ -24,6 +28,7 @@ import {
   store,
   type PersistenceMode,
 } from "./store.js";
+import { envEmptyRetrieveFallback } from "./store-types.js";
 
 const bootWriters = createAuditWriters({ mode: "memory" });
 export let audit: AuditWriter = bootWriters.audit;
@@ -37,8 +42,8 @@ export let portalChannel: NonNullable<ChannelRegistry["portal"]> =
 /** Fixture by default; set KB_MODE=vector to use ingest/pgvector Retriever. */
 export const retriever = createChatRetriever();
 
-/** Shared per-office cost meters (tokens + messages) — no AWS required. */
-export const costMeter = new InMemoryCostMeter();
+/** Shared per-office cost meters (tokens + messages) — durable when Postgres on. */
+export let costMeter: CostMeter = new InMemoryCostMeter();
 
 export let llm = createLlmGateway({
   costMeter,
@@ -48,10 +53,7 @@ export let llm = createLlmGateway({
 export let agent: GenericAgent = null as unknown as GenericAgent;
 
 function buildAgent(): GenericAgent {
-  const emptyRetrievePolicy =
-    process.env.AGENT_EMPTY_RETRIEVE_POLICY === "escalate"
-      ? "escalate"
-      : "refuse";
+  const emptyRetrievePolicy = envEmptyRetrieveFallback();
 
   return new GenericAgent({
     retriever,
@@ -59,6 +61,9 @@ function buildAgent(): GenericAgent {
     audit,
     activity,
     emptyRetrievePolicy,
+    // Hire/office knob wins per turn; env is fallback only when unset.
+    resolveEmptyRetrievePolicy: async () =>
+      store.employee.emptyRetrievePolicy ?? envEmptyRetrieveFallback(),
     budgets: {
       maxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS ?? 6),
       maxLlmCalls: Number(process.env.AGENT_MAX_LLM_CALLS ?? 3),
@@ -157,6 +162,8 @@ export async function initAppContext(): Promise<void> {
   const writers = createAuditWriters({ mode: runtime.mode });
   audit = writers.audit;
   activity = writers.activity;
+
+  costMeter = await createCostMeter(runtime.mode);
 
   channels = createChannelRegistry({
     defaultOfficeId: store.demo.officeId,
