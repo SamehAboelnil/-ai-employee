@@ -131,17 +131,31 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/chat" \
 
 Expect `outcome: "refused"` (or `escalated` if `AGENT_EMPTY_RETRIEVE_POLICY=escalate`).
 
+### B2. Customer request escalate (Chat CTA)
+
+After a refuse, Chat shows **Escalate to a human** (not dead copy). That calls `request-escalate` → audit `answer.escalated` (`reason: customer_requested`) and option-A HITL pause (`hitl.takeover`, actor `escalate-hitl`).
+
+```bash
+CASE=<caseId from refuse>
+curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/request-escalate" \
+  -H 'content-type: application/json' \
+  -H 'x-ai-employee-role: customer' \
+  -d '{"message":"Please escalate to a human."}' | jq .
+curl -s -H 'x-ai-employee-role: office_admin' \
+  "http://localhost:3001/v1/offices/$OFFICE/metrics" | jq '.metrics.rates,.metrics.openEscalations,.metrics.hitlTiming'
+```
+
 ### C. One-click takeover → Audit
 
 1. Portal → **Office Admin** or **Ops** → **Live** → open the case → **Take over**
-2. **Audit** → confirm `hitl.takeover` (and prior grounded/refuse events)
+2. **Audit** → confirm `hitl.takeover` with `reason` (default `boss_manual`) and prior grounded/refuse/escalated events; header shows time-to / time-in HITL
 
 ```bash
 CASE=<caseId from chat>
 curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/takeover" \
   -H 'content-type: application/json' \
   -H 'x-ai-employee-role: office_admin' \
-  -d '{"actor":"office-admin"}' | jq .
+  -d '{"actor":"office-admin","reason":"boss_manual"}' | jq .
 curl -s -H 'x-ai-employee-role: office_admin' \
   "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/audit" | jq .
 ```

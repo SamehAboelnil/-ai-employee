@@ -109,6 +109,26 @@ function buildAgent(): GenericAgent {
         title,
       });
     },
+    // AE-61 option A: soft escalate → HITL pause (Live lights up).
+    softEscalateOpensHitl: true,
+    openHitlPause: async ({ officeId, caseId, actor, reason }) => {
+      await store.takeover(officeId, caseId, actor);
+      await audit.append({
+        officeId,
+        caseId,
+        actor,
+        type: "hitl.takeover",
+        payload: { reason },
+      });
+      await activity.emit({
+        officeId,
+        caseId,
+        turnId: "00000000-0000-4000-8000-000000000000",
+        type: "agent.paused",
+        statusLine: "Paused — escalated to human",
+        payload: { actor, reason },
+      });
+    },
     resolveEmployeePackId: async () => store.employee.packId,
     // Always inject Foundation HITL sinks + rely on GenericAgent foundationTools
     // (live send_channel) when a hired packId is bound — no optional stubs.

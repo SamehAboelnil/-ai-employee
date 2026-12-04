@@ -1,9 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import {
+  EscalationReasonSchema,
   filterAuditEvents,
+  normalizeEscalationReason,
   PortalChatRequestSchema,
   type PortalChatResponse,
 } from "@ai-employee/foundation-contracts";
+import { caseHitlTiming } from "@ai-employee/foundation-trust";
 import { z } from "zod";
 import { actorFromAuth, requireAuth } from "../auth.js";
 import {
@@ -20,6 +23,15 @@ import { store } from "../store.js";
 const HumanMessageSchema = z.object({
   body: z.string().min(1),
   actor: z.string().min(1).optional(),
+});
+
+const TakeoverBodySchema = z.object({
+  actor: z.string().min(1).optional(),
+  reason: EscalationReasonSchema.optional(),
+});
+
+const RequestEscalateBodySchema = z.object({
+  message: z.string().min(1).max(500).optional(),
 });
 
 function headerOrigin(origin: string | string[] | undefined): string | undefined {
@@ -273,21 +285,99 @@ export async function chatRoutes(app: FastifyInstance) {
         return reply.code(404).send({ error: "not_found" });
       }
       const events = await audit.list(officeId, caseId);
+      const filtered = filterAuditEvents(req.auth!.role, events);
       return {
-        events: filterAuditEvents(req.auth!.role, events),
+        events: filtered,
+        hitlTiming: caseHitlTiming(filtered),
       };
+    },
+  );
+
+  /**
+   * Customer "request escalate" (Chat CTA) — soft escalate + option-A HITL pause.
+   * Auth: chat.write (customer + office_admin + ops).
+   */
+  app.post<{
+    Params: { officeId: string; caseId: string };
+    Body: unknown;
+  }>(
+    "/v1/offices/:officeId/cases/:caseId/request-escalate",
+    { preHandler: requireAuth({ permissions: ["chat.write"] }) },
+    async (req, reply) => {
+      const { officeId, caseId } = req.params;
+      if (officeId !== store.demo.officeId) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+      const parsed = RequestEscalateBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "invalid_body" });
+      }
+      const caseRow = await store.loadCase(officeId, caseId);
+      if (!caseRow) return reply.code(404).send({ error: "not_found" });
+      if (caseRow.takenOverBy) {
+        return reply.code(409).send({ error: "case_already_taken_over" });
+      }
+
+      const message =
+        parsed.data.message?.trim() || "Please escalate to a human.";
+      const actor =
+        actorFromAuth(req.auth, caseRow.customerRef) || "customer";
+      await store.addMessage({
+        officeId,
+        caseId,
+        direction: "inbound",
+        channel: "portal",
+        body: message,
+        actor,
+      });
+      costMeter.recordMessages(officeId, 1);
+      caseRow.lastInbound = message;
+      await audit.append({
+        officeId,
+        caseId,
+        actor,
+        type: "message.inbound",
+        payload: { channel: "portal", escalateRequest: true },
+      });
+
+      const result = await agent.requestEscalate({
+        officeId,
+        caseId,
+        reason: "customer_requested",
+        query: message,
+      });
+
+      const response: PortalChatResponse = {
+        caseId,
+        turnId: result.turnId,
+        outcome: result.outcome,
+        reply: result.replyBody ?? "",
+        citations: [],
+        activity: [],
+      };
+      return response;
     },
   );
 
   app.post<{
     Params: { officeId: string; caseId: string };
-    Body: { actor?: string };
+    Body: unknown;
   }>(
     "/v1/offices/:officeId/cases/:caseId/takeover",
     { preHandler: requireAuth({ permissions: ["case.takeover"] }) },
     async (req, reply) => {
       const { officeId, caseId } = req.params;
-      const actor = actorFromAuth(req.auth, req.body?.actor ?? "office-admin");
+      const parsed = TakeoverBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "invalid_body" });
+      }
+      const actor = actorFromAuth(
+        req.auth,
+        parsed.data.actor ?? "office-admin",
+      );
+      const reason = normalizeEscalationReason(
+        parsed.data.reason ?? "boss_manual",
+      );
       const row = await store.takeover(officeId, caseId, actor);
       if (!row) return reply.code(404).send({ error: "not_found" });
       await audit.append({
@@ -295,7 +385,7 @@ export async function chatRoutes(app: FastifyInstance) {
         caseId,
         actor,
         type: "hitl.takeover",
-        payload: {},
+        payload: { reason },
       });
       const { activity: activityWriter } = await import("../app-context.js");
       await activityWriter.emit({
@@ -304,7 +394,7 @@ export async function chatRoutes(app: FastifyInstance) {
         turnId: "00000000-0000-4000-8000-000000000000",
         type: "agent.paused",
         statusLine: "Paused — human takeover",
-        payload: { actor },
+        payload: { actor, reason },
       });
       return { ok: true, case: row };
     },

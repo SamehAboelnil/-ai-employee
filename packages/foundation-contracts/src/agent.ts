@@ -35,6 +35,7 @@ export type SendChannelInput = z.infer<typeof SendChannelInputSchema>;
 export const EscalateHumanInputSchema = z.object({
   officeId: z.string().uuid(),
   caseId: z.string().uuid(),
+  /** Free-form or closed taxonomy; host normalizes via normalizeEscalationReason. */
   reason: z.string().min(1).optional(),
 });
 export type EscalateHumanInput = z.infer<typeof EscalateHumanInputSchema>;

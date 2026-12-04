@@ -437,11 +437,19 @@ export function findLastGoodTurn(
   let best: { at: string; type: string; ms: number } | null = null;
   for (const e of events) {
     let type: string | null = null;
-    if (e.type === "answer.grounded" || e.type === "answer.refused") {
+    if (
+      e.type === "answer.grounded" ||
+      e.type === "answer.refused" ||
+      e.type === "answer.escalated"
+    ) {
       type = e.type;
     } else if (e.type === "message.outbound") {
       const outcome = e.payload?.outcome;
-      if (outcome === "grounded" || outcome === "refused") {
+      if (
+        outcome === "grounded" ||
+        outcome === "refused" ||
+        outcome === "escalated"
+      ) {
         type = `message.outbound:${outcome}`;
       }
     }
@@ -465,6 +473,7 @@ export function auditHasTraffic(
       "message.outbound",
       "answer.grounded",
       "answer.refused",
+      "answer.escalated",
       "retrieve.executed",
       "tool.requested",
       "agent.turn",

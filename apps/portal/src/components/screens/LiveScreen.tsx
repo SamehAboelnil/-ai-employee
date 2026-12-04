@@ -206,13 +206,22 @@ export function LiveScreen({
     () => resolveSpendCapPause(activity, detail?.case.takenOverBy),
     [activity, detail?.case.takenOverBy],
   );
+  const softEscalatePause =
+    paused &&
+    !spendPause.active &&
+    (detail?.case.takenOverBy === "escalate-hitl" ||
+      /escalat/i.test(
+        activity.filter((e) => e.statusLine).at(-1)?.statusLine ?? "",
+      ));
 
   const statusLine =
     activity.filter((e) => e.statusLine).at(-1)?.statusLine ??
     (paused
       ? spendPause.active
         ? "Paused — spend-cap approval"
-        : "Paused — human takeover"
+        : softEscalatePause
+          ? "Paused — escalated to human"
+          : "Paused — human takeover"
       : "Listening");
 
   function doTakeover() {
