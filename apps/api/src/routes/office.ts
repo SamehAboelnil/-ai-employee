@@ -17,6 +17,8 @@ const EmployeePutSchema = z.object({
   jobScope: z.string().min(1).max(2000).optional(),
   /** null clears pack selection (Foundation handbook-only). */
   packId: z.string().min(1).nullable().optional(),
+  /** Empty-KB refuse vs escalate — Hire knob; env is fallback only. */
+  emptyRetrievePolicy: z.enum(["refuse", "escalate"]).optional(),
 });
 
 const ConnectSchema = z.object({
@@ -139,7 +141,7 @@ export async function officeRoutes(app: FastifyInstance) {
   );
 
   /**
-   * Thin escalation / performance rollup from audit (AE-61).
+   * Thin escalation / performance rollup from audit (AE-61 + AE-63 Shoulds).
    * Auth: cost_meters.read (office_admin + ops) — same family as health.
    */
   app.get<{
@@ -164,6 +166,46 @@ export async function officeRoutes(app: FastifyInstance) {
         windowStart: req.query.windowStart ?? null,
       });
       return { metrics };
+    },
+  );
+
+  /**
+   * TrustPlane offboard stub — Ops-only. Clears office runtime data;
+   * audit trail keeps `office.offboarded` (+ prior evidence).
+   */
+  app.post<{ Params: { officeId: string } }>(
+    "/v1/offices/:officeId/offboard",
+    { preHandler: requireAuth({ permissions: ["platform.offices"] }) },
+    async (req, reply) => {
+      const { officeId } = req.params;
+      if (officeId !== store.demo.officeId) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+      const result = await store.offboardOffice(officeId);
+      // Best-effort KB mirror clear via knowledge registry (ingest sources).
+      try {
+        const { knowledgeRegistry } = await import("../knowledge-runtime.js");
+        const sources = await knowledgeRegistry.store.listSources(officeId);
+        for (const src of sources) {
+          await knowledgeRegistry.store.updateSourceStatus(src.id, {
+            status: "offboarded",
+            lastError: "office_offboarded",
+          });
+        }
+        result.cleared.knowledgeSources = Math.max(
+          result.cleared.knowledgeSources,
+          sources.length,
+        );
+      } catch {
+        // Soft — runtime store already cleared PG knowledge when mode=postgres.
+      }
+      await audit.append({
+        officeId,
+        actor: "ops",
+        type: "office.offboarded",
+        payload: { cleared: result.cleared },
+      });
+      return { ok: true, ...result };
     },
   );
 }

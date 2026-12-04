@@ -48,9 +48,9 @@ function formatMs(ms: number | null | undefined): string {
 export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [hitlTiming, setHitlTiming] = useState<CaseHitlTiming | null>(null);
-  const [filter, setFilter] = useState<"all" | "escalated" | "refused" | "hitl">(
-    "all",
-  );
+  const [filter, setFilter] = useState<
+    "all" | "escalated" | "refused" | "hitl" | "prepared"
+  >("all");
   const [cases, setCases] = useState<{ id: string; customerRef: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,6 +99,9 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
       return (
         e.type === "answer.refused" && e.payload?.escalated !== true
       );
+    }
+    if (filter === "prepared") {
+      return e.type === "inbound.prepared";
     }
     return e.type === "hitl.takeover" || e.type === "hitl.release";
   });
@@ -179,6 +182,7 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
               ["refused", "Refused"],
               ["escalated", "Escalated"],
               ["hitl", "HITL"],
+              ["prepared", "Inbound prep"],
             ] as const
           ).map(([id, label]) => (
             <button

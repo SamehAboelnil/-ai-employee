@@ -56,6 +56,15 @@ export type OfficeMetricsSnapshot = {
     softEscalateRate: number | null;
     /** cases with ≥1 hitl.takeover / cases with traffic */
     hitlRate: number | null;
+    /** spend_cap HITL takeovers / hitlTakeovers */
+    spendCapPauseRate: number | null;
+    /** hardship_stop HITL takeovers / hitlTakeovers */
+    hardshipStopRate: number | null;
+    /**
+     * Cases with soft-escalate or HITL that later emit kb.draft.synced /
+     * cases with soft-escalate or HITL.
+     */
+    escalateToPolicyRate: number | null;
   };
   openEscalations: number;
   hitlTiming: {
@@ -66,6 +75,8 @@ export type OfficeMetricsSnapshot = {
     timeToHitlSamples: number;
     timeInHitlSamples: number;
   };
+  /** Closed release resolution mix from hitl.release payloads. */
+  releaseResolutions: Record<string, number>;
 };
 
 const DEFAULT_OPEN_SLA_MS = 15 * 60 * 1000;
@@ -140,13 +151,18 @@ export function aggregateOfficeMetrics(
   let refused = 0;
   let escalated = 0;
   let hitlTakeovers = 0;
+  let spendCapTakeovers = 0;
+  let hardshipTakeovers = 0;
 
   const trafficCases = new Set<string>();
   const hitlCases = new Set<string>();
+  const escalateOrHitlCases = new Set<string>();
+  const policySyncedCases = new Set<string>();
   const softByCase = new Map<string, number>();
   const takeoverByCase = new Map<string, number>();
   const releaseByCase = new Map<string, number>();
   const humanOutByCase = new Map<string, number>();
+  const releaseResolutions: Record<string, number> = {};
 
   for (const e of events) {
     const ms = eventMs(e);
@@ -169,25 +185,43 @@ export function aggregateOfficeMetrics(
     }
 
     if (e.type === "answer.grounded") grounded += 1;
-    else if (e.type === "answer.escalated") escalated += 1;
-    else if (e.type === "answer.refused") {
-      if (e.payload?.escalated === true) escalated += 1;
-      else refused += 1;
+    else if (e.type === "answer.escalated") {
+      escalated += 1;
+      if (caseId) escalateOrHitlCases.add(caseId);
+    } else if (e.type === "answer.refused") {
+      if (e.payload?.escalated === true) {
+        escalated += 1;
+        if (caseId) escalateOrHitlCases.add(caseId);
+      } else refused += 1;
     }
 
     if (e.type === "hitl.takeover") {
       hitlTakeovers += 1;
+      const reason = takeoverReason(e);
+      if (reason === "spend_cap") spendCapTakeovers += 1;
+      if (reason === "hardship_stop") hardshipTakeovers += 1;
+      if (caseId) escalateOrHitlCases.add(caseId);
       if (caseId && ms != null) {
         hitlCases.add(caseId);
         const prev = takeoverByCase.get(caseId);
         if (prev == null || ms < prev) takeoverByCase.set(caseId, ms);
       }
-      void takeoverReason(e);
     }
 
-    if (e.type === "hitl.release" && caseId && ms != null) {
-      const prev = releaseByCase.get(caseId);
-      if (prev == null || ms > prev) releaseByCase.set(caseId, ms);
+    if (e.type === "hitl.release") {
+      if (caseId && ms != null) {
+        const prev = releaseByCase.get(caseId);
+        if (prev == null || ms > prev) releaseByCase.set(caseId, ms);
+      }
+      const resolution =
+        typeof e.payload?.resolution === "string"
+          ? e.payload.resolution
+          : "unspecified";
+      releaseResolutions[resolution] = (releaseResolutions[resolution] ?? 0) + 1;
+    }
+
+    if (e.type === "kb.draft.synced" && caseId) {
+      policySyncedCases.add(caseId);
     }
 
     if (e.type === "message.outbound.human" && caseId && ms != null) {
@@ -196,9 +230,15 @@ export function aggregateOfficeMetrics(
     }
 
     if (isSoftEscalateEvent(e) && caseId && ms != null) {
+      escalateOrHitlCases.add(caseId);
       const prev = softByCase.get(caseId);
       if (prev == null || ms < prev) softByCase.set(caseId, ms);
     }
+  }
+
+  let escalateToPolicy = 0;
+  for (const caseId of escalateOrHitlCases) {
+    if (policySyncedCases.has(caseId)) escalateToPolicy += 1;
   }
 
   const answerTurns = grounded + refused + escalated;
@@ -259,6 +299,12 @@ export function aggregateOfficeMetrics(
       refuseRate: rate(refused, answerTurns),
       softEscalateRate: rate(escalated, answerTurns),
       hitlRate: rate(hitlCases.size, Math.max(trafficCases.size, 1)),
+      spendCapPauseRate: rate(spendCapTakeovers, Math.max(hitlTakeovers, 1)),
+      hardshipStopRate: rate(hardshipTakeovers, Math.max(hitlTakeovers, 1)),
+      escalateToPolicyRate: rate(
+        escalateToPolicy,
+        Math.max(escalateOrHitlCases.size, 1),
+      ),
     },
     openEscalations: openCases.size,
     hitlTiming: {
@@ -267,6 +313,7 @@ export function aggregateOfficeMetrics(
       timeToHitlSamples: timeToHitl.length,
       timeInHitlSamples: timeInHitl.length,
     },
+    releaseResolutions,
   };
 }
 

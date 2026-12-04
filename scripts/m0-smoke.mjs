@@ -289,9 +289,11 @@ async function runChecks() {
     fail("expected citations on grounded answer", grounded);
   } else if (!String(grounded.reply ?? "").toLowerCase().includes("hour")) {
     fail("grounded reply missing hours content", grounded.reply);
+  } else if (!grounded.citations.some((c) => typeof c.syncedAt === "string")) {
+    fail("expected citation syncedAt on grounded answer (SA G6)", grounded.citations);
   } else {
     console.log(
-      `OK grounded — case=${grounded.caseId} citations=${grounded.citations.length}`,
+      `OK grounded — case=${grounded.caseId} citations=${grounded.citations.length} syncedAt`,
     );
   }
 
@@ -356,13 +358,30 @@ async function runChecks() {
           "content-type": "application/json",
           ...roleHeaders("office_admin"),
         },
-        body: JSON.stringify({ actor: "office-admin" }),
+        body: JSON.stringify({
+          actor: "office-admin",
+          resolution: "approved_spend",
+        }),
       }),
     );
-    if (!spendRelease.ok) {
+    if (!spendRelease.ok || spendRelease.resolution !== "approved_spend") {
       fail("release after pack spend HITL failed", spendRelease);
     } else {
-      console.log("OK release after pack spend HITL");
+      console.log("OK release after pack spend HITL (resolution=approved_spend)");
+    }
+
+    const spendAuditAfter = await json(
+      await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/audit`, {
+        headers: roleHeaders("office_admin"),
+      }),
+    );
+    const releaseEvt = (spendAuditAfter.events ?? []).find(
+      (e) => e.type === "hitl.release" && e.payload?.resolution === "approved_spend",
+    );
+    if (!releaseEvt) {
+      fail("expected hitl.release with resolution approved_spend", spendAuditAfter.events);
+    } else {
+      console.log("OK hitl.release audit carries resolution");
     }
 
     const arrears = await json(
@@ -446,6 +465,53 @@ async function runChecks() {
   } else {
     console.log(`OK refuse/escalate — outcome=${refused.outcome}`);
   }
+
+  // 2a) Hire empty-retrieve knob → escalate without API restart / .env
+  const hireEscalate = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("office_admin"),
+      },
+      body: JSON.stringify({ emptyRetrievePolicy: "escalate" }),
+    }),
+  );
+  if (hireEscalate.employee?.emptyRetrievePolicy !== "escalate") {
+    fail("expected emptyRetrievePolicy=escalate after hire PUT", hireEscalate);
+  }
+  const emptyEscalate = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("customer"),
+      },
+      body: JSON.stringify({
+        message: "What is the unicorn pastry inventory xyzzy-empty-esc?",
+        customerRef: "smoke-empty-esc",
+      }),
+    }),
+  );
+  if (emptyEscalate.outcome !== "escalated") {
+    fail(
+      "hire emptyRetrievePolicy=escalate should escalate empty KB",
+      emptyEscalate,
+    );
+  } else {
+    console.log("OK hire emptyRetrievePolicy escalate without restart");
+  }
+  // Restore refuse for remainder of smoke
+  await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/employee`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("office_admin"),
+      },
+      body: JSON.stringify({ emptyRetrievePolicy: "refuse" }),
+    }),
+  );
 
   // 2b) Customer request-escalate CTA (after refuse on a fresh case)
   const escalateCase = await json(
@@ -860,10 +926,13 @@ async function runChecks() {
         "content-type": "application/json",
         ...roleHeaders("office_admin"),
       },
-      body: JSON.stringify({ actor: "office-admin" }),
+      body: JSON.stringify({
+        actor: "office-admin",
+        resolution: "handed_back",
+      }),
     }),
   );
-  if (!release.ok) {
+  if (!release.ok || release.resolution !== "handed_back") {
     fail("release failed", release);
   } else {
     const auditAfter = await json(
@@ -875,7 +944,7 @@ async function runChecks() {
     if (!afterTypes.includes("hitl.release")) {
       fail("audit missing hitl.release", afterTypes);
     } else {
-      console.log("OK hitl.release in audit");
+      console.log("OK hitl.release in audit (resolution=handed_back)");
     }
   }
 
@@ -958,12 +1027,16 @@ async function runChecks() {
     !m ||
     typeof m.rates?.citeRate !== "number" ||
     typeof m.openEscalations !== "number" ||
-    m.totals?.answerTurns < 1
+    m.totals?.answerTurns < 1 ||
+    typeof m.rates?.spendCapPauseRate !== "number" ||
+    typeof m.rates?.hardshipStopRate !== "number" ||
+    typeof m.rates?.escalateToPolicyRate !== "number" ||
+    typeof m.releaseResolutions !== "object"
   ) {
     fail("office metrics shape unexpected after smoke turns", metricsRes);
   } else {
     console.log(
-      `OK office metrics cite=${m.rates.citeRate.toFixed(2)} refuse=${m.rates.refuseRate?.toFixed(2)} escalate=${m.rates.softEscalateRate?.toFixed(2)} HITL=${m.rates.hitlRate?.toFixed(2)} open=${m.openEscalations}`,
+      `OK office metrics cite=${m.rates.citeRate.toFixed(2)} refuse=${m.rates.refuseRate?.toFixed(2)} escalate=${m.rates.softEscalateRate?.toFixed(2)} HITL=${m.rates.hitlRate?.toFixed(2)} spend=${m.rates.spendCapPauseRate?.toFixed(2)} hardship=${m.rates.hardshipStopRate?.toFixed(2)} →policy=${m.rates.escalateToPolicyRate?.toFixed(2)} open=${m.openEscalations}`,
     );
   }
 

@@ -79,13 +79,14 @@ const intake = await runEnquiryIntake(pms, {
   subject: "Kitchen leak",
   body: "Water under the sink",
 });
+// Demo-honest default: over-cap spend stays pending HITL unless
+// PROPERTY_SPEND_AUTO_APPROVE=true or autoApprove: true is passed.
 const note = await runMaintenanceNoteCreate(
   pms,
   {
     enquiryId: intake.enquiry.id,
     body: "Opened maintenance note",
     estimatedSpendAud: 1500,
-    autoApprove: false,
     officeId: "00000000-0000-4000-8000-000000000001",
     caseId: "00000000-0000-4000-8000-0000000000aa",
   },
@@ -97,6 +98,10 @@ await releaseSpendHitl(hitl, {
   caseId: "00000000-0000-4000-8000-0000000000aa",
   actor: "office-admin",
 });
+
+/** Local Chat walkthrough (hired Property pack, mock LLM): */
+// "Emergency plumber quote $900 over spend cap" → packs-boot routes
+// maintenance_note_create over $500 → Live spend-cap pause → Release.
 
 const arrears = await runArrearsSoftCollect(pms, {
   tenancyRef: "tenancy:mock-1",

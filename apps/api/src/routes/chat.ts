@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   EscalationReasonSchema,
   filterAuditEvents,
+  HitlReleaseResolutionSchema,
   normalizeEscalationReason,
   PortalChatRequestSchema,
   type PortalChatResponse,
@@ -28,6 +29,12 @@ const HumanMessageSchema = z.object({
 const TakeoverBodySchema = z.object({
   actor: z.string().min(1).optional(),
   reason: EscalationReasonSchema.optional(),
+});
+
+const ReleaseBodySchema = z.object({
+  actor: z.string().min(1).optional(),
+  /** Optional closed resolution outcome for escalation-quality tracking. */
+  resolution: HitlReleaseResolutionSchema.optional(),
 });
 
 const RequestEscalateBodySchema = z.object({
@@ -123,6 +130,7 @@ export async function chatRoutes(app: FastifyInstance) {
               excerpt: c.excerpt,
               score: c.score,
               anchor: c.anchor,
+              syncedAt: c.syncedAt,
             }))
           : [];
 
@@ -402,13 +410,20 @@ export async function chatRoutes(app: FastifyInstance) {
 
   app.post<{
     Params: { officeId: string; caseId: string };
-    Body: { actor?: string };
+    Body: unknown;
   }>(
     "/v1/offices/:officeId/cases/:caseId/release",
     { preHandler: requireAuth({ permissions: ["case.takeover"] }) },
     async (req, reply) => {
       const { officeId, caseId } = req.params;
-      const actor = actorFromAuth(req.auth, req.body?.actor ?? "office-admin");
+      const parsed = ReleaseBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "invalid_body" });
+      }
+      const actor = actorFromAuth(
+        req.auth,
+        parsed.data.actor ?? "office-admin",
+      );
       const existing = await store.loadCase(officeId, caseId);
       if (!existing) return reply.code(404).send({ error: "not_found" });
       if (!existing.takenOverBy) {
@@ -417,12 +432,16 @@ export async function chatRoutes(app: FastifyInstance) {
       const previousActor = existing.takenOverBy;
       const row = await store.release(officeId, caseId);
       if (!row) return reply.code(404).send({ error: "not_found" });
+      const resolution = parsed.data.resolution;
       await audit.append({
         officeId,
         caseId,
         actor,
         type: "hitl.release",
-        payload: { previousActor },
+        payload: {
+          previousActor,
+          ...(resolution ? { resolution } : {}),
+        },
       });
       const { activity: activityWriter } = await import("../app-context.js");
       await activityWriter.emit({
@@ -431,9 +450,9 @@ export async function chatRoutes(app: FastifyInstance) {
         turnId: "00000000-0000-4000-8000-000000000000",
         type: "agent.listening",
         statusLine: "Listening",
-        payload: { releasedBy: actor },
+        payload: { releasedBy: actor, resolution },
       });
-      return { ok: true, case: row };
+      return { ok: true, case: row, resolution: resolution ?? null };
     },
   );
 

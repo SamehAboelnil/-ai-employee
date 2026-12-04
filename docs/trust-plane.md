@@ -66,13 +66,23 @@ Real brakes remain: **ToolBus allowlists + Zod**, **cite-or-refuse**, budgets, H
 
 ## Cost meters
 
-In-memory `InMemoryCostMeter` shared by the API (tokens via LLM gateway; messages on chat/webhook/outbound). Inspect:
+Shared per-office meters (LLM/embed tokens, messages, SMS segments). **Memory mode** keeps an in-process `InMemoryCostMeter`. When `DATABASE_URL` / postgres runtime is on, API uses write-through `PostgresCostMeter` → durable `cost_meters` rows (hydrate on boot). Soft warn only when daily LLM tokens cross `COST_METER_SOFT_WARN_LLM_TOKENS` (default 200k) — **no hard turn-blocking caps** in this pass.
 
 ```bash
-curl -s "http://localhost:3001/v1/offices/$OFFICE/cost-meters" | jq .
+curl -s -H 'x-ai-employee-role: office_admin' \
+  "http://localhost:3001/v1/offices/$OFFICE/cost-meters" | jq .
 ```
 
-Schema table `cost_meters` (+ `messages` column) is ready for later persistence; M0 does not require AWS or a DB write path.
+## Office offboard stub
+
+Ops-only TrustPlane hygiene:
+
+```bash
+curl -s -X POST -H 'x-ai-employee-role: ops' \
+  "http://localhost:3001/v1/offices/$OFFICE/offboard" | jq .
+```
+
+Clears cases, messages, activity, policy drafts, channel bindings, cost meters, and mirrored knowledge sources for that `officeId`. Emits audit `office.offboarded`. Fixture handbook remains process-global in `KB_MODE=fixture` (PE assumption). Other offices untouched.
 
 ## Draft subprocessor list (stub)
 

@@ -67,6 +67,7 @@ export {
 } from "./foundation/hitl-bridge.js";
 export {
   DEFAULT_SPEND_CAP_AUD,
+  defaultSpendAutoApprove,
   ArrearsSoftCollectInputSchema,
   EnquiryIntakeInputSchema,
   MaintenanceNoteInputSchema,

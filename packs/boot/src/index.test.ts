@@ -233,4 +233,27 @@ describe("packs-boot", () => {
     });
     assert.equal(route, null);
   });
+
+  it("routes spend-cap demo phrases to maintenance_note_create over cap", () => {
+    registerEnabledPacks();
+    const packId = loadPacks()[0]!.id;
+    const caseId = "22222222-2222-4222-8222-222222222222";
+    const route = routePackTool({
+      officeId: OFFICE,
+      caseId,
+      packId,
+      query: "Emergency plumber quote $900 over spend cap",
+      channel: "portal",
+      availableTools: [
+        "enquiry_intake",
+        "maintenance_note_create",
+        "arrears_soft_collect",
+      ],
+    });
+    assert.ok(route);
+    assert.equal(route!.tool, "maintenance_note_create");
+    assert.equal(route!.reason, "spend_cap_demo");
+    assert.equal(route!.input.estimatedSpendAud, 900);
+    assert.equal(route!.input.spendCapAud, 500);
+  });
 });

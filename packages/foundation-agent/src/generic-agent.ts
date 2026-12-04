@@ -75,8 +75,17 @@ export type GenericAgentDeps = {
     caseId?: string;
     title: string;
   }) => Promise<{ id?: string; title: string }>;
-  /** When empty retrieve: refuse (default) or escalate to human. */
+  /**
+   * Fallback when empty retrieve and no per-office resolver.
+   * Prefer {@link resolveEmptyRetrievePolicy} so Hire can flip without restart.
+   */
   emptyRetrievePolicy?: "refuse" | "escalate";
+  /**
+   * Per-turn empty-retrieve policy (Hire/office config). Env/ctor is fallback only.
+   */
+  resolveEmptyRetrievePolicy?: (
+    officeId: string,
+  ) => Promise<"refuse" | "escalate"> | "refuse" | "escalate";
   /**
    * AE-61 option A: soft escalate also opens HITL pause so Live lights up.
    * Host wires store.takeover + audit `hitl.takeover` (reason from taxonomy).
@@ -263,6 +272,16 @@ export class GenericAgent {
       foundation: this.toolBus.listFoundation(),
       pack: this.toolBus.listPack(),
     };
+  }
+
+  /** Hire/office policy wins; ctor/env emptyRetrievePolicy is fallback only. */
+  private async resolveEmptyRetrievePolicy(
+    officeId: string,
+  ): Promise<"refuse" | "escalate"> {
+    if (this.deps.resolveEmptyRetrievePolicy) {
+      return this.deps.resolveEmptyRetrievePolicy(officeId);
+    }
+    return this.emptyRetrievePolicy;
   }
 
   async turn(input: TurnInput): Promise<TurnResult> {
@@ -477,7 +496,10 @@ export class GenericAgent {
           packInvocation,
         });
       }
-      if (this.emptyRetrievePolicy === "escalate") {
+      const emptyPolicy = await this.resolveEmptyRetrievePolicy(
+        input.officeId,
+      );
+      if (emptyPolicy === "escalate") {
         return this.escalateTurn({
           input,
           turnId,

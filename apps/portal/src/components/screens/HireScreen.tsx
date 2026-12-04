@@ -25,6 +25,9 @@ export function HireScreen({ onSaved }: Props) {
   const [packId, setPackId] = useState<string>("");
   const [name, setName] = useState("Alex");
   const [jobScope, setJobScope] = useState("");
+  const [emptyRetrievePolicy, setEmptyRetrievePolicy] = useState<
+    "refuse" | "escalate"
+  >("refuse");
   const [spaceKey, setSpaceKey] = useState("HANDBOOK");
   const [folderId, setFolderId] = useState("mock-folder-handbook");
   const [confluenceSource, setConfluenceSource] = useState<KbSource | null>(
@@ -48,6 +51,7 @@ export function HireScreen({ onSaved }: Props) {
         setName(e.name);
         setJobScope(e.jobScope);
         setPackId(e.packId ?? "");
+        setEmptyRetrievePolicy(e.emptyRetrievePolicy ?? "refuse");
       })
       .catch((err) => setError(String(err)));
     void fetchKbSources()
@@ -82,6 +86,7 @@ export function HireScreen({ onSaved }: Props) {
           name,
           jobScope,
           packId: packId || null,
+          emptyRetrievePolicy,
         });
         await connectChannel("portal");
         await connectChannel("sms");
@@ -214,6 +219,29 @@ export function HireScreen({ onSaved }: Props) {
               selectedPack?.defaultJobScope || FOUNDATION_SCOPE_PLACEHOLDER
             }
           />
+          <p className="quiet" style={{ marginTop: "0.35rem", fontSize: "0.85rem" }}>
+            Job-scope prose is guidance only — it is not NLP-enforced.
+          </p>
+        </div>
+
+        <div className="field">
+          <label htmlFor="hire-empty-retrieve">When handbook has no answer</label>
+          <select
+            id="hire-empty-retrieve"
+            value={emptyRetrievePolicy}
+            onChange={(e) =>
+              setEmptyRetrievePolicy(
+                e.target.value === "escalate" ? "escalate" : "refuse",
+              )
+            }
+          >
+            <option value="refuse">Refuse (cite-or-refuse)</option>
+            <option value="escalate">Escalate to a human</option>
+          </select>
+          <p className="quiet" style={{ marginTop: "0.35rem", fontSize: "0.85rem" }}>
+            Applies on the next Chat turn without restarting the API. Process
+            env is fallback only when this is unset.
+          </p>
         </div>
 
         <div style={{ margin: "0.5rem 0 1rem" }}>

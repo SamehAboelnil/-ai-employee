@@ -16,6 +16,8 @@ export type Citation = {
   excerpt: string;
   score: number;
   anchor?: string;
+  /** Knowledge last-sync (ISO) — Chat drawer shows Australia/Sydney. */
+  syncedAt?: string;
 };
 
 export type ChatResult = {
@@ -68,6 +70,8 @@ export type Employee = {
   name: string;
   jobScope: string;
   packId: string | null;
+  /** Empty-KB refuse vs escalate — Hire knob (env fallback when unset). */
+  emptyRetrievePolicy?: "refuse" | "escalate";
   avatarInitial: string;
   status: "on_duty" | "needs_sync" | "paused";
   channels: {
@@ -77,6 +81,15 @@ export type Employee = {
     whatsapp: string;
   };
 };
+
+/** Closed HITL release resolution outcomes (AE-63). */
+export type HitlReleaseResolution =
+  | "resolved_customer"
+  | "approved_spend"
+  | "declined_spend"
+  | "handed_back"
+  | "policy_promoted"
+  | "other";
 
 /** Hire-safe pack summary from API registry (no connector secrets). */
 export type PackHireView = {
@@ -142,6 +155,9 @@ export type OfficeMetrics = {
     refuseRate: number | null;
     softEscalateRate: number | null;
     hitlRate: number | null;
+    spendCapPauseRate: number | null;
+    hardshipStopRate: number | null;
+    escalateToPolicyRate: number | null;
   };
   openEscalations: number;
   hitlTiming: {
@@ -150,6 +166,7 @@ export type OfficeMetrics = {
     timeToHitlSamples: number;
     timeInHitlSamples: number;
   };
+  releaseResolutions?: Record<string, number>;
 };
 
 export type CaseHitlTiming = {
@@ -243,6 +260,7 @@ export async function saveEmployee(body: {
   name?: string;
   jobScope?: string;
   packId?: string | null;
+  emptyRetrievePolicy?: "refuse" | "escalate";
 }): Promise<{ ok: boolean; employee: Employee }> {
   return json(
     await fetch(
@@ -482,14 +500,21 @@ export async function takeover(
   );
 }
 
-export async function releaseCase(caseId: string, actor = "ops") {
+export async function releaseCase(
+  caseId: string,
+  actor = "ops",
+  resolution?: HitlReleaseResolution,
+) {
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/release`,
       withAuth({
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ actor }),
+        body: JSON.stringify({
+          actor,
+          ...(resolution ? { resolution } : {}),
+        }),
       }),
     ),
   );

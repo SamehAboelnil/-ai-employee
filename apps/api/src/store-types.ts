@@ -14,11 +14,18 @@ export type MessageRow = {
   createdAt: string;
 };
 
+export type EmptyRetrievePolicy = "refuse" | "escalate";
+
 export type EmployeeConfig = {
   name: string;
   jobScope: string;
   /** Selected vertical pack id; null = Foundation handbook-only hire. */
   packId: string | null;
+  /**
+   * Empty-KB chat policy (Hire knob). When unset, process env
+   * `AGENT_EMPTY_RETRIEVE_POLICY` is the fallback default only.
+   */
+  emptyRetrievePolicy?: EmptyRetrievePolicy;
   avatarInitial: string;
   status: "on_duty" | "needs_sync" | "paused";
   channels: {
@@ -118,7 +125,12 @@ export interface RuntimeStore {
   }): Promise<InternalTaskRow>;
 
   updateEmployee(
-    patch: Partial<Pick<EmployeeConfig, "name" | "jobScope" | "packId">>,
+    patch: Partial<
+      Pick<
+        EmployeeConfig,
+        "name" | "jobScope" | "packId" | "emptyRetrievePolicy"
+      >
+    >,
   ): Promise<EmployeeConfig>;
 
   connectChannel(
@@ -127,6 +139,21 @@ export interface RuntimeStore {
   ): Promise<EmployeeConfig>;
 
   markSynced(): Promise<KbSourceState>;
+
+  /**
+   * TrustPlane offboard stub — clear office runtime data (cases, messages,
+   * drafts, channel bindings, mirrored KB). Audit/activity may remain as
+   * evidence; emits caller-side `office.offboarded`.
+   */
+  offboardOffice(officeId: string): Promise<{
+    cleared: {
+      cases: number;
+      messages: number;
+      policyDrafts: number;
+      channelBindings: number;
+      knowledgeSources: number;
+    };
+  }>;
 
   /**
    * Boss HITL → KB draft store.
@@ -177,12 +204,20 @@ export function demoIdsFromEnv(env: NodeJS.ProcessEnv = process.env): DemoOffice
   };
 }
 
+export function envEmptyRetrieveFallback(
+  env: NodeJS.ProcessEnv = process.env,
+): EmptyRetrievePolicy {
+  return env.AGENT_EMPTY_RETRIEVE_POLICY === "escalate" ? "escalate" : "refuse";
+}
+
 export function defaultEmployee(name: string): EmployeeConfig {
   return {
     name,
     jobScope:
       "Answer from the office handbook. Refuse if unknown. Escalate on request.",
     packId: null,
+    // Leave unset so process env remains the fallback until Hire persists a value.
+    emptyRetrievePolicy: undefined,
     avatarInitial: name.slice(0, 1).toUpperCase(),
     status: "on_duty",
     channels: {

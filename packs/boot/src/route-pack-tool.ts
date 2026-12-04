@@ -30,6 +30,14 @@ const ENQUIRY_HINT =
   /\b(enquir|inquiry|complaint|please\s+log|log\s+(this|an|a)|leak|leaking|broken|repair|maintenance|plumber|electrician|hot\s*water|flood|blocked|help\s+with|update\s+my)\b/i;
 
 /**
+ * Demo-honest over-cap spend path (mock Chat → Live spend pause).
+ * Phrases like "emergency plumber $900" / "over spend cap" route
+ * `maintenance_note_create` with estimatedSpendAud above default cap.
+ */
+const SPEND_CAP_DEMO_HINT =
+  /\b(over[- ]?(the[- ])?cap|spend[- ]?cap|emergency\s+plumber|quote\s+\$?\d{3,}|\$\s?(8|9)\d{2}|\$\s?1[0-9]{3,})\b/i;
+
+/**
  * Host-side mid-turn pack tool router for mock/CI GenericAgent turns.
  * Property heuristics live here (packs-boot), not under foundation-*.
  */
@@ -76,6 +84,28 @@ function routePropertyOfficePackTool(
         inboundText: args.query,
         channel: args.channel,
         estimatedSpendAud: 0,
+      },
+    };
+  }
+
+  // Demo spend-cap path: route maintenance note over default $500 cap so
+  // Live shows spend pause without hand-crafted tool posts.
+  if (
+    SPEND_CAP_DEMO_HINT.test(args.query) &&
+    available.has("maintenance_note_create")
+  ) {
+    return {
+      tool: "maintenance_note_create",
+      reason: "spend_cap_demo",
+      input: {
+        officeId: args.officeId,
+        caseId: args.caseId,
+        enquiryId: "enq_mock_1",
+        body: args.query,
+        estimatedSpendAud: 900,
+        spendCapAud: 500,
+        // Omit autoApprove — pack demo default is pending HITL.
+        dedupeKey: `turn:spend:${args.caseId}:${hashShort(args.query)}`,
       },
     };
   }

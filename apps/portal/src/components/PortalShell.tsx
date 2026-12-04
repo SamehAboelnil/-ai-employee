@@ -264,7 +264,7 @@ export function PortalShell() {
               <p
                 className="quiet office-metrics-strip"
                 style={{ fontSize: "0.72rem", margin: "0.4rem 0 0", lineHeight: 1.35 }}
-                title="Cite / refuse / soft-escalate / HITL rates + open escalations"
+                title="Cite / refuse / soft-escalate / HITL + spend/hardship/policy rates"
               >
                 Cite {pct(officeMetrics.rates.citeRate)}
                 {" · "}
@@ -273,6 +273,12 @@ export function PortalShell() {
                 Escalate {pct(officeMetrics.rates.softEscalateRate)}
                 {" · "}
                 HITL {pct(officeMetrics.rates.hitlRate)}
+                {" · "}
+                Spend {pct(officeMetrics.rates.spendCapPauseRate)}
+                {" · "}
+                Hardship {pct(officeMetrics.rates.hardshipStopRate)}
+                {" · "}
+                →Policy {pct(officeMetrics.rates.escalateToPolicyRate)}
                 {" · "}
                 Open {officeMetrics.openEscalations}
                 {officeMetrics.hitlTiming.timeToHitlMsP50 != null
