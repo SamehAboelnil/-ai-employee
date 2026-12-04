@@ -1,6 +1,7 @@
 import {
   createKnowledgeRegistry,
   FixtureRetriever,
+  MergedRetriever,
   VectorRetriever,
   type KnowledgeSourceRegistry,
   type Retriever,
@@ -13,7 +14,8 @@ import { store } from "./store.js";
 
 /**
  * Knowledge runtime for API.
- * - Default chat path stays on FixtureRetriever (prototype cite-or-refuse).
+ * - Default chat path: fixture handbook + ingested upload/vector chunks (AE-59 A).
+ * - KB_MODE=vector → vector-only (ingest path).
  * - Registry + VectorRetriever power upload/URL/Confluence/Google Drive ingest
  *   (+ pgvector when KB_STORE=postgres). Connectors default to *_MODE=mock.
  */
@@ -31,13 +33,17 @@ export const vectorRetriever = new VectorRetriever({
 
 export const fixtureRetriever = new FixtureRetriever();
 
-/** Chat/agent retriever — fixture unless KB_MODE=vector. */
+/**
+ * Chat/agent retriever.
+ * Default (fixture): merge fixture + vector so Approve & sync policy uploads
+ * are citeable on the local/demo path without flipping KB_MODE.
+ */
 export function createChatRetriever(): Retriever {
   const mode = process.env.KB_MODE ?? "fixture";
   if (mode === "vector" || mode === "pg" || mode === "memory") {
     return vectorRetriever;
   }
-  return fixtureRetriever;
+  return new MergedRetriever(fixtureRetriever, vectorRetriever);
 }
 
 /** Seed demo tenant/office/employee when Postgres is available. */

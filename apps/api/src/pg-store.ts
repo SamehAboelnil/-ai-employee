@@ -9,6 +9,7 @@ import {
   enqueueOutbox,
   internalTasks,
   messages,
+  policyDrafts,
   type Db,
 } from "@ai-employee/foundation-db";
 import type { PolicyDraft } from "@ai-employee/foundation-contracts";
@@ -95,8 +96,6 @@ export class PostgresRuntimeStore implements RuntimeStore {
   demo: DemoOffice;
   employee: EmployeeConfig;
   kb: KbSourceState;
-  /** M0 thin slice: policy drafts stay process-local (same as fixture KB chrome). */
-  private policyDrafts = new Map<string, PolicyDraft>();
   private db: Db;
 
   constructor(connectionString?: string) {
@@ -498,6 +497,29 @@ export class PostgresRuntimeStore implements RuntimeStore {
     return this.kb;
   }
 
+  private mapPolicyDraft(
+    row: typeof policyDrafts.$inferSelect,
+  ): PolicyDraft {
+    return {
+      id: row.id,
+      officeId: row.officeId,
+      caseId: row.caseId,
+      messageId: row.messageId,
+      kind: (row.kind as PolicyDraft["kind"]) || "kb_article",
+      title: row.title,
+      body: row.body,
+      status: row.status as PolicyDraft["status"],
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+      approvedBy: row.approvedBy ?? undefined,
+      approvedAt: row.approvedAt?.toISOString(),
+      syncedAt: row.syncedAt?.toISOString(),
+      knowledgeSourceId: row.knowledgeSourceId ?? undefined,
+      rejectedBy: row.rejectedBy ?? undefined,
+      rejectedAt: row.rejectedAt?.toISOString(),
+    };
+  }
+
   async createPolicyDraft(
     draft: Omit<PolicyDraft, "id" | "createdAt" | "status"> & {
       id?: string;
@@ -505,37 +527,73 @@ export class PostgresRuntimeStore implements RuntimeStore {
       createdAt?: string;
     },
   ): Promise<PolicyDraft> {
-    const row: PolicyDraft = {
-      ...draft,
+    const id = draft.id ?? randomUUID();
+    const createdAt = draft.createdAt ? new Date(draft.createdAt) : new Date();
+    const status = draft.status ?? "draft";
+    await this.db.insert(policyDrafts).values({
+      id,
+      officeId: draft.officeId,
+      caseId: draft.caseId,
+      messageId: draft.messageId,
       kind: draft.kind ?? "kb_article",
-      id: draft.id ?? randomUUID(),
-      status: draft.status ?? "draft",
-      createdAt: draft.createdAt ?? new Date().toISOString(),
-    };
-    this.policyDrafts.set(row.id, row);
-    return row;
+      title: draft.title,
+      body: draft.body,
+      status,
+      createdBy: draft.createdBy,
+      createdAt,
+      approvedBy: draft.approvedBy ?? null,
+      approvedAt: draft.approvedAt ? new Date(draft.approvedAt) : null,
+      syncedAt: draft.syncedAt ? new Date(draft.syncedAt) : null,
+      knowledgeSourceId: draft.knowledgeSourceId ?? null,
+      rejectedBy: draft.rejectedBy ?? null,
+      rejectedAt: draft.rejectedAt ? new Date(draft.rejectedAt) : null,
+    });
+    const [row] = await this.db
+      .select()
+      .from(policyDrafts)
+      .where(eq(policyDrafts.id, id))
+      .limit(1);
+    return this.mapPolicyDraft(row!);
   }
 
   async listPolicyDrafts(
     officeId: string,
     opts?: { status?: PolicyDraft["status"] },
   ): Promise<PolicyDraft[]> {
-    return [...this.policyDrafts.values()]
-      .filter(
-        (d) =>
-          d.officeId === officeId &&
-          (opts?.status ? d.status === opts.status : true),
-      )
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const rows = opts?.status
+      ? await this.db
+          .select()
+          .from(policyDrafts)
+          .where(
+            and(
+              eq(policyDrafts.officeId, officeId),
+              eq(policyDrafts.status, opts.status),
+            ),
+          )
+          .orderBy(asc(policyDrafts.createdAt))
+      : await this.db
+          .select()
+          .from(policyDrafts)
+          .where(eq(policyDrafts.officeId, officeId))
+          .orderBy(asc(policyDrafts.createdAt));
+    return rows.map((r) => this.mapPolicyDraft(r));
   }
 
   async getPolicyDraft(
     officeId: string,
     draftId: string,
   ): Promise<PolicyDraft | null> {
-    const row = this.policyDrafts.get(draftId);
-    if (!row || row.officeId !== officeId) return null;
-    return row;
+    const [row] = await this.db
+      .select()
+      .from(policyDrafts)
+      .where(
+        and(
+          eq(policyDrafts.id, draftId),
+          eq(policyDrafts.officeId, officeId),
+        ),
+      )
+      .limit(1);
+    return row ? this.mapPolicyDraft(row) : null;
   }
 
   async updatePolicyDraft(
@@ -551,13 +609,46 @@ export class PostgresRuntimeStore implements RuntimeStore {
         | "knowledgeSourceId"
         | "title"
         | "body"
+        | "rejectedBy"
+        | "rejectedAt"
       >
     >,
   ): Promise<PolicyDraft | null> {
-    const row = await this.getPolicyDraft(officeId, draftId);
-    if (!row) return null;
-    const next = { ...row, ...patch };
-    this.policyDrafts.set(draftId, next);
-    return next;
+    const existing = await this.getPolicyDraft(officeId, draftId);
+    if (!existing) return null;
+
+    await this.db
+      .update(policyDrafts)
+      .set({
+        ...(patch.title !== undefined ? { title: patch.title } : {}),
+        ...(patch.body !== undefined ? { body: patch.body } : {}),
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
+        ...(patch.approvedBy !== undefined
+          ? { approvedBy: patch.approvedBy }
+          : {}),
+        ...(patch.approvedAt !== undefined
+          ? { approvedAt: new Date(patch.approvedAt) }
+          : {}),
+        ...(patch.syncedAt !== undefined
+          ? { syncedAt: new Date(patch.syncedAt) }
+          : {}),
+        ...(patch.knowledgeSourceId !== undefined
+          ? { knowledgeSourceId: patch.knowledgeSourceId }
+          : {}),
+        ...(patch.rejectedBy !== undefined
+          ? { rejectedBy: patch.rejectedBy }
+          : {}),
+        ...(patch.rejectedAt !== undefined
+          ? { rejectedAt: new Date(patch.rejectedAt) }
+          : {}),
+      })
+      .where(
+        and(
+          eq(policyDrafts.id, draftId),
+          eq(policyDrafts.officeId, officeId),
+        ),
+      );
+
+    return this.getPolicyDraft(officeId, draftId);
   }
 }

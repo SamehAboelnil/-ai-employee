@@ -6,6 +6,7 @@ import {
   fetchActivity,
   fetchCase,
   listCases,
+  listPolicyDrafts,
   releaseCase,
   sendHumanMessage,
   subscribeActivityStream,
@@ -18,6 +19,8 @@ type Props = {
   caseId?: string;
   onCaseChange: (caseId: string) => void;
   onOpenAudit: (caseId: string, highlightType?: string) => void;
+  onReviewKbSync?: (draftId: string) => void;
+  onOfficeActivity?: () => void;
   role: "office_admin" | "ops";
 };
 
@@ -83,6 +86,8 @@ export function LiveScreen({
   caseId,
   onCaseChange,
   onOpenAudit,
+  onReviewKbSync,
+  onOfficeActivity,
   role,
 }: Props) {
   const [detail, setDetail] = useState<CaseDetail | null>(null);
@@ -94,8 +99,20 @@ export function LiveScreen({
   const [savedMessageIds, setSavedMessageIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [lastDraftId, setLastDraftId] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    void listPolicyDrafts()
+      .then((res) => {
+        const open = res.drafts.filter(
+          (d) => d.status === "draft" || d.status === "approved",
+        );
+        setSavedMessageIds(new Set(open.map((d) => d.messageId)));
+      })
+      .catch(() => undefined);
+  }, [caseId]);
 
   const refresh = useCallback(async (id: string) => {
     const [c, a] = await Promise.all([fetchCase(id), fetchActivity(id)]);
@@ -205,6 +222,7 @@ export function LiveScreen({
         await takeover(caseId, role === "ops" ? "ops" : "office-admin");
         await refresh(caseId);
         await refreshCases();
+        onOfficeActivity?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -218,6 +236,7 @@ export function LiveScreen({
         await releaseCase(caseId, role === "ops" ? "ops" : "office-admin");
         await refresh(caseId);
         await refreshCases();
+        onOfficeActivity?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -236,6 +255,7 @@ export function LiveScreen({
         );
         setHumanBody("");
         await refresh(caseId);
+        onOfficeActivity?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -250,10 +270,11 @@ export function LiveScreen({
         setNotice(null);
         const res = await createPolicyDraft({ caseId, messageId });
         setSavedMessageIds((prev) => new Set(prev).add(messageId));
+        setLastDraftId(res.draft.id);
         setNotice(
           res.deduped
-            ? `Draft already queued: “${res.draft.title}”. Approve it on KB Sync.`
-            : `Saved as policy draft: “${res.draft.title}”. Approve on KB Sync to sync into the handbook.`,
+            ? `Draft already queued: “${res.draft.title}”. Review it on KB Sync.`
+            : `Saved as policy draft: “${res.draft.title}”. Review & edit on KB Sync before Approve.`,
         );
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -518,7 +539,30 @@ export function LiveScreen({
           </div>
         </>
       )}
-      {notice ? <p className="quiet">{notice}</p> : null}
+      {notice ? (
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.65rem",
+            alignItems: "center",
+            marginTop: "0.75rem",
+          }}
+        >
+          <p className="quiet" style={{ margin: 0 }}>
+            {notice}
+          </p>
+          {lastDraftId && onReviewKbSync ? (
+            <button
+              className="btn-primary"
+              type="button"
+              onClick={() => onReviewKbSync(lastDraftId)}
+            >
+              Review on KB Sync
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {error ? <p className="err">{error}</p> : null}
     </section>
   );

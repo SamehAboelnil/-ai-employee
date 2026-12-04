@@ -118,6 +118,10 @@ code {
   font-size: 0.82rem;
 }
 
+.office-health-block {
+  margin: 0.15rem 0 0.35rem;
+}
+
 .office-health-chip {
   display: block;
   width: 100%;
@@ -127,7 +131,6 @@ code {
   color: var(--ink-soft);
   padding: 0.45rem 0.65rem;
   border-radius: 8px;
-  margin: 0.15rem 0 0.35rem;
   transition: background 160ms ease, border-color 160ms ease;
 }
 
@@ -139,6 +142,41 @@ code {
 .office-health-chip .status-dot {
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+.office-health-checks {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.office-health-check {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  padding: 0.35rem 0.55rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.office-health-check:hover {
+  background: var(--accent-soft);
+}
+
+.office-health-check .status-dot {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.office-health-check-detail {
+  font-size: 0.72rem;
+  line-height: 1.35;
 }
 
 .rail-nav {
@@ -155,6 +193,25 @@ code {
   border-radius: 8px;
   position: relative;
   transition: background 160ms ease, color 160ms ease, padding-left 160ms ease;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.rail-badge {
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .rail-nav button[data-active="true"] {

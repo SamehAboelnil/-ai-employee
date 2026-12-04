@@ -725,6 +725,44 @@ async function runChecks() {
               `OK policy draft promote→approve→sync — source=${approved.source.id}`,
             );
           }
+
+          // Demo-honest path: default fixture chat must still cite synced policy.
+          const citeChat = await json(
+            await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                ...roleHeaders("customer"),
+              },
+              body: JSON.stringify({
+                message:
+                  "How soon are bond interest refunds issued in business days?",
+                customerRef: "maya-policy-cite",
+              }),
+            }),
+          );
+          if (
+            citeChat.outcome !== "grounded" ||
+            !(citeChat.citations ?? []).length
+          ) {
+            fail(
+              "synced policy should be citeable on default chat path",
+              citeChat,
+            );
+          } else {
+            const hay = JSON.stringify(citeChat.citations ?? []).toLowerCase();
+            if (!/bond|refund|interest|five|5/.test(hay) &&
+                !/bond|refund|interest|five|5/.test(
+                  String(citeChat.reply ?? "").toLowerCase(),
+                )) {
+              fail(
+                "synced policy citation/reply missing bond-interest content",
+                citeChat,
+              );
+            } else {
+              console.log("OK synced policy citeable on default chat path");
+            }
+          }
         }
       }
     }

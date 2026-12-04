@@ -150,9 +150,10 @@ curl -s -H 'x-ai-employee-role: office_admin' \
 
 Boss corrections do **not** silently retrain the employee. Promote an outbound human reply to a draft, then explicitly approve on KB Sync:
 
-1. **Live** (while taken over) → **Reply as human** → **Send as human** → **Save as policy** on that bubble
-2. **KB Sync** → **Policy drafts** → **Approve & sync**
-3. **Audit** → `kb.draft.created` → `kb.draft.approved` → `kb.draft.synced` (+ `kb.sync.*`)
+1. **Live** (while taken over) → **Reply as human** → **Send as human** → **Save as policy** on that bubble → **Review on KB Sync**
+2. **KB Sync** → **Policy drafts** → edit title/body if needed → **Approve & sync** (or **Discard**)
+3. **Chat** → ask about the new policy — default local path merges fixture handbook + synced uploads, so the answer should cite the new article
+4. **Audit** → `kb.draft.created` → `kb.draft.approved` → `kb.draft.synced` (+ `kb.sync.*`)
 
 ```bash
 CASE=<caseId>
@@ -169,7 +170,7 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/policy-drafts/$DRAFT/a
   -d '{"actor":"office-admin"}' | jq .
 ```
 
-Synced drafts become an **upload** knowledge source. Chat still uses fixture KB unless `KB_MODE=vector`.
+Synced drafts become an **upload** knowledge source. Default chat (`KB_MODE=fixture`) merges fixture handbook **plus** ingested upload/vector chunks so Approve & sync is demo-honest without flipping env. Set `KB_MODE=vector` for vector-only retrieve. With `DATABASE_URL`, policy drafts persist in Postgres across API restarts (`make migrate` applies `0007_policy_drafts.sql`).
 
 ### D. SMS / email stubs (second channel; no vendor secrets)
 

@@ -278,6 +278,42 @@ export const internalTasks = pgTable("internal_tasks", {
     .defaultNow(),
 });
 
+/**
+ * Boss HITL → KB policy drafts. Never knowledge until explicit approve + sync.
+ * Memory RuntimeStore keeps an in-process Map; Postgres uses this table.
+ */
+export const policyDrafts = pgTable(
+  "policy_drafts",
+  {
+    id: uuid("id").primaryKey(),
+    officeId: uuid("office_id")
+      .notNull()
+      .references(() => offices.id),
+    caseId: uuid("case_id")
+      .notNull()
+      .references(() => cases.id),
+    messageId: text("message_id").notNull(),
+    kind: text("kind").notNull().default("kb_article"),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    status: text("status").notNull().default("draft"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    approvedBy: text("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    knowledgeSourceId: uuid("knowledge_source_id"),
+    rejectedBy: text("rejected_by"),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("policy_drafts_office_idx").on(t.officeId),
+    index("policy_drafts_office_status_idx").on(t.officeId, t.status),
+  ],
+);
+
 export const costMeters = pgTable(
   "cost_meters",
   {

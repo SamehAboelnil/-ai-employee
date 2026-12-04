@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchEmployee,
   fetchOfficeHealth,
+  listPolicyDrafts,
   officeHealthTone,
   setApiRole,
   type Employee,
@@ -42,6 +43,8 @@ const LOOP = [
   { id: "takeover", label: "Takeover" },
 ] as const;
 
+const HEALTH_POLL_MS = 45_000;
+
 function statusLabel(status: Employee["status"] | undefined) {
   if (status === "paused") return "Paused";
   if (status === "needs_sync") return "Needs sync";
@@ -53,6 +56,9 @@ export function PortalShell() {
   const [screen, setScreen] = useState<Screen>("chat");
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [officeHealth, setOfficeHealth] = useState<OfficeHealth | null>(null);
+  const [healthExpanded, setHealthExpanded] = useState(false);
+  const [pendingDraftCount, setPendingDraftCount] = useState(0);
+  const [highlightDraftId, setHighlightDraftId] = useState<string | undefined>();
   const [caseId, setCaseId] = useState<string | undefined>();
   const [auditHighlight, setAuditHighlight] = useState<string | undefined>();
   const [hydrated, setHydrated] = useState(false);
@@ -81,17 +87,51 @@ export function PortalShell() {
       .catch(() => setOfficeHealth(null));
   }, [role]);
 
+  const refreshPendingDrafts = useCallback(() => {
+    if (role !== "office_admin" && role !== "ops") {
+      setPendingDraftCount(0);
+      return;
+    }
+    void listPolicyDrafts()
+      .then((res) => {
+        const n = res.drafts.filter(
+          (d) => d.status === "draft" || d.status === "approved",
+        ).length;
+        setPendingDraftCount(n);
+      })
+      .catch(() => setPendingDraftCount(0));
+  }, [role]);
+
   useEffect(() => {
     if (!hydrated) return;
     refreshEmployee();
     refreshOfficeHealth();
-  }, [hydrated, refreshEmployee, refreshOfficeHealth, role]);
+    refreshPendingDrafts();
+  }, [
+    hydrated,
+    refreshEmployee,
+    refreshOfficeHealth,
+    refreshPendingDrafts,
+    role,
+  ]);
+
+  // Soft poll while Admin/Ops rail is mounted — living signal after traffic/sync.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (role !== "office_admin" && role !== "ops") return;
+    const id = window.setInterval(() => {
+      refreshOfficeHealth();
+      refreshPendingDrafts();
+    }, HEALTH_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [hydrated, role, refreshOfficeHealth, refreshPendingDrafts]);
 
   function switchRole(next: PortalRole) {
     setRole(next);
     setApiRole(next);
     persistRole(next);
     setScreen(ROLE_LANDING[next]);
+    setHealthExpanded(false);
   }
 
   const railItems = useMemo(
@@ -122,16 +162,19 @@ export function PortalShell() {
   const canOps = role === "office_admin" || role === "ops";
 
   function openHealthTarget() {
-    if (!officeHealth) {
-      setScreen("hire");
-      return;
-    }
-    const worst = officeHealth.checks.find(
-      (c) => c.tone === officeHealth.overall,
-    );
-    if (worst?.id === "knowledge") setScreen("kb");
-    else if (worst?.id === "agent") setScreen("live");
+    setHealthExpanded((v) => !v);
+  }
+
+  function jumpFromHealthCheck(checkId: OfficeHealth["checks"][number]["id"]) {
+    if (checkId === "knowledge") setScreen("kb");
+    else if (checkId === "agent") setScreen("live");
     else setScreen("hire");
+  }
+
+  function reviewKbSync(draftId: string) {
+    setHighlightDraftId(draftId);
+    setScreen("kb");
+    refreshPendingDrafts();
   }
 
   return (
@@ -150,30 +193,56 @@ export function PortalShell() {
         </div>
 
         {canOps ? (
-          <button
-            type="button"
-            className="office-health-chip"
-            onClick={openHealthTarget}
-            title={
-              officeHealth
-                ? officeHealth.checks
-                    .map((c) => `${c.label}: ${c.detail}`)
-                    .join(" · ")
-                : "Office health"
-            }
-            aria-label={
-              officeHealth
-                ? `Office health: ${officeHealth.summary}`
-                : "Office health unavailable"
-            }
-          >
-            <span
-              className="status-dot"
-              data-tone={officeHealthTone(officeHealth?.overall) ?? undefined}
+          <div className="office-health-block">
+            <button
+              type="button"
+              className="office-health-chip"
+              onClick={openHealthTarget}
+              aria-expanded={healthExpanded}
+              title={
+                officeHealth
+                  ? officeHealth.checks
+                      .map((c) => `${c.label}: ${c.detail}`)
+                      .join(" · ")
+                  : "Office health"
+              }
+              aria-label={
+                officeHealth
+                  ? `Office health: ${officeHealth.summary}`
+                  : "Office health unavailable"
+              }
             >
-              {officeHealth?.summary ?? "Health…"}
-            </span>
-          </button>
+              <span
+                className="status-dot"
+                data-tone={officeHealthTone(officeHealth?.overall) ?? undefined}
+              >
+                {officeHealth?.summary ?? "Health…"}
+              </span>
+            </button>
+            {healthExpanded && officeHealth ? (
+              <ul className="office-health-checks">
+                {officeHealth.checks.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      className="office-health-check"
+                      onClick={() => jumpFromHealthCheck(c.id)}
+                    >
+                      <span
+                        className="status-dot"
+                        data-tone={officeHealthTone(c.tone)}
+                      >
+                        {c.label}
+                      </span>
+                      <span className="quiet office-health-check-detail">
+                        {c.detail}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         ) : null}
 
         <nav className="rail-nav" aria-label="Portal screens">
@@ -182,9 +251,17 @@ export function PortalShell() {
               key={item.id}
               type="button"
               data-active={screen === item.id}
-              onClick={() => setScreen(item.id)}
+              onClick={() => {
+                setScreen(item.id);
+                if (item.id !== "kb") setHighlightDraftId(undefined);
+              }}
             >
               {item.label}
+              {item.id === "kb" && pendingDraftCount > 0 ? (
+                <span className="rail-badge" aria-label={`${pendingDraftCount} pending policy drafts`}>
+                  {pendingDraftCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
@@ -237,11 +314,26 @@ export function PortalShell() {
               }}
             />
           ) : null}
-          {screen === "kb" && canOps ? <KbSyncScreen /> : null}
+          {screen === "kb" && canOps ? (
+            <KbSyncScreen
+              highlightDraftId={highlightDraftId}
+              onSynced={() => {
+                refreshOfficeHealth();
+                refreshPendingDrafts();
+              }}
+            />
+          ) : null}
           {screen === "chat" ? (
             <ChatScreen
               employeeName={employee?.name ?? "Alex"}
               onCaseOpened={setCaseId}
+              onTurnComplete={
+                canOps
+                  ? () => {
+                      refreshOfficeHealth();
+                    }
+                  : undefined
+              }
             />
           ) : null}
           {screen === "live" && canOps ? (
@@ -249,6 +341,12 @@ export function PortalShell() {
               caseId={caseId}
               onCaseChange={setCaseId}
               onOpenAudit={openAudit}
+              onReviewKbSync={reviewKbSync}
+              onOfficeActivity={() => {
+                refreshOfficeHealth();
+                refreshPendingDrafts();
+                refreshEmployee();
+              }}
               role={role}
             />
           ) : null}

@@ -451,13 +451,15 @@ export type PolicyDraft = {
   kind: "kb_article";
   title: string;
   body: string;
-  status: "draft" | "approved" | "synced";
+  status: "draft" | "approved" | "synced" | "rejected";
   createdBy: string;
   createdAt: string;
   approvedBy?: string;
   approvedAt?: string;
   syncedAt?: string;
   knowledgeSourceId?: string;
+  rejectedBy?: string;
+  rejectedAt?: string;
 };
 
 export async function createPolicyDraft(args: {
@@ -489,9 +491,41 @@ export async function listPolicyDrafts(status?: PolicyDraft["status"]): Promise<
   );
 }
 
-export async function approvePolicyDraft(
+export async function updatePolicyDraft(
+  draftId: string,
+  patch: { title?: string; body?: string },
+): Promise<{ ok: boolean; draft: PolicyDraft }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/policy-drafts/${draftId}`,
+      withAuth({
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      }),
+    ),
+  );
+}
+
+export async function rejectPolicyDraft(
   draftId: string,
   actor = "office-admin",
+): Promise<{ ok: boolean; draft: PolicyDraft; deduped?: boolean }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/policy-drafts/${draftId}/reject`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actor }),
+      }),
+    ),
+  );
+}
+
+export async function approvePolicyDraft(
+  draftId: string,
+  args?: { actor?: string; title?: string; body?: string },
 ): Promise<{
   ok: boolean;
   draft: PolicyDraft;
@@ -504,7 +538,11 @@ export async function approvePolicyDraft(
       withAuth({
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ actor }),
+        body: JSON.stringify({
+          actor: args?.actor ?? "office-admin",
+          ...(args?.title !== undefined ? { title: args.title } : {}),
+          ...(args?.body !== undefined ? { body: args.body } : {}),
+        }),
       }),
     ),
   );

@@ -15,9 +15,14 @@ type ThreadItem =
 type Props = {
   employeeName: string;
   onCaseOpened: (caseId: string) => void;
+  onTurnComplete?: () => void;
 };
 
-export function ChatScreen({ employeeName, onCaseOpened }: Props) {
+export function ChatScreen({
+  employeeName,
+  onCaseOpened,
+  onTurnComplete,
+}: Props) {
   const [message, setMessage] = useState("What are your office hours?");
   const [caseId, setCaseId] = useState<string | undefined>();
   const [thread, setThread] = useState<ThreadItem[]>([]);
@@ -52,6 +57,7 @@ export function ChatScreen({ employeeName, onCaseOpened }: Props) {
             citations: data.citations ?? [],
           },
         ]);
+        onTurnComplete?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {

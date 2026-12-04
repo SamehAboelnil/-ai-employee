@@ -12,6 +12,7 @@ export const PolicyDraftStatusSchema = z.enum([
   "draft",
   "approved",
   "synced",
+  "rejected",
 ]);
 export type PolicyDraftStatus = z.infer<typeof PolicyDraftStatusSchema>;
 
@@ -30,6 +31,8 @@ export const PolicyDraftSchema = z.object({
   approvedAt: z.string().datetime().optional(),
   syncedAt: z.string().datetime().optional(),
   knowledgeSourceId: z.string().uuid().optional(),
+  rejectedBy: z.string().min(1).optional(),
+  rejectedAt: z.string().datetime().optional(),
 });
 export type PolicyDraft = z.infer<typeof PolicyDraftSchema>;
 
@@ -40,3 +43,18 @@ export const CreatePolicyDraftSchema = z.object({
   kind: PolicyDraftKindSchema.optional(),
 });
 export type CreatePolicyDraft = z.infer<typeof CreatePolicyDraftSchema>;
+
+/** Edit title/body before Approve & sync (conversational HITL ≠ handbook text). */
+export const UpdatePolicyDraftSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  body: z.string().min(1).max(50_000).optional(),
+});
+export type UpdatePolicyDraft = z.infer<typeof UpdatePolicyDraftSchema>;
+
+/** Optional last-chance edits on approve; otherwise uses current draft fields. */
+export const ApprovePolicyDraftSchema = z.object({
+  actor: z.string().min(1).optional(),
+  title: z.string().min(1).max(200).optional(),
+  body: z.string().min(1).max(50_000).optional(),
+});
+export type ApprovePolicyDraft = z.infer<typeof ApprovePolicyDraftSchema>;

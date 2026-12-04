@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FixtureRetriever } from "./fixture-retriever.js";
+import { MergedRetriever } from "./merged-retriever.js";
 import { chunkText } from "./chunking.js";
 import {
   LiveConfluenceClient,
@@ -50,6 +51,40 @@ describe("FixtureRetriever", () => {
       "quantum zucchini tariff schedule",
     );
     assert.equal(hits.length, 0);
+  });
+});
+
+describe("MergedRetriever", () => {
+  it("surfaces secondary upload hits alongside fixture handbook", async () => {
+    const fixture = new FixtureRetriever();
+    const overlay: {
+      search: FixtureRetriever["search"];
+    } = {
+      async search(_officeId, query) {
+        if (/bond|refund|interest/i.test(query)) {
+          return [
+            {
+              chunkId: "chunk-policy-bond",
+              documentId: "doc-policy-bond",
+              title: "Bond interest refunds",
+              excerpt: "Refunds for bond interest within five business days.",
+              score: 0.91,
+              syncedAt: new Date().toISOString(),
+            },
+          ];
+        }
+        return [];
+      },
+    };
+    const merged = new MergedRetriever(fixture, overlay as FixtureRetriever);
+    const policyHits = await merged.search(
+      "office-1",
+      "bond interest refunds business days",
+    );
+    assert.ok(policyHits.some((h) => h.chunkId === "chunk-policy-bond"));
+
+    const hoursHits = await merged.search("office-1", "What are the office hours?");
+    assert.ok(hoursHits.some((h) => h.chunkId === "chunk-hours"));
   });
 });
 

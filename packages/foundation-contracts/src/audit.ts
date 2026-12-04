@@ -25,6 +25,8 @@ export const AuditEventTypeSchema = z.enum([
   "kb.draft.approved",
   /** Approved draft ingested/synced into office KB (upload source). */
   "kb.draft.synced",
+  /** Office Admin discarded a pending policy draft. */
+  "kb.draft.rejected",
   "auth.impersonation",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventTypeSchema>;
