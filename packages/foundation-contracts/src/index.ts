@@ -7,6 +7,7 @@ export * from "./channels.js";
 export * from "./knowledge.js";
 export * from "./agent.js";
 export * from "./audit.js";
+export * from "./escalation.js";
 export * from "./activity.js";
 export * from "./pack.js";
 export * from "./chat.js";

@@ -447,6 +447,69 @@ async function runChecks() {
     console.log(`OK refuse/escalate — outcome=${refused.outcome}`);
   }
 
+  // 2b) Customer request-escalate CTA (after refuse on a fresh case)
+  const escalateCase = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("customer"),
+      },
+      body: JSON.stringify({
+        message: "What is the quantum zucchini tariff schedule xyzzy-esc-1?",
+        customerRef: "smoke-escalate-customer",
+      }),
+    }),
+  );
+  if (escalateCase.outcome !== "refused" && escalateCase.outcome !== "escalated") {
+    fail("expected refuse before request-escalate", escalateCase);
+  }
+  const escalated = await json(
+    await fetch(
+      `${BASE}/v1/offices/${OFFICE}/cases/${escalateCase.caseId}/request-escalate`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...roleHeaders("customer"),
+        },
+        body: JSON.stringify({ message: "Please escalate to a human." }),
+      },
+    ),
+  );
+  if (escalated.outcome !== "escalated") {
+    fail("request-escalate expected outcome=escalated", escalated);
+  }
+  const escAudit = await json(
+    await fetch(
+      `${BASE}/v1/offices/${OFFICE}/cases/${escalateCase.caseId}/audit`,
+      { headers: roleHeaders("office_admin") },
+    ),
+  );
+  const escTypes = (escAudit.events ?? []).map((e) => e.type);
+  if (!escTypes.includes("answer.escalated")) {
+    fail("request-escalate missing answer.escalated", escTypes);
+  }
+  if (!escTypes.includes("hitl.takeover")) {
+    fail("request-escalate missing hitl.takeover (option A)", escTypes);
+  }
+  const escTakeover = (escAudit.events ?? []).find(
+    (e) => e.type === "hitl.takeover",
+  );
+  if (escTakeover?.payload?.reason !== "customer_requested") {
+    fail("takeover reason expected customer_requested", escTakeover);
+  }
+  if (
+    escAudit.hitlTiming?.timeToHitlMs == null &&
+    escAudit.hitlTiming?.takeoverAt == null
+  ) {
+    fail("audit missing hitlTiming", escAudit.hitlTiming);
+  } else {
+    console.log(
+      `OK customer request-escalate → answer.escalated + HITL (t→HITL=${escAudit.hitlTiming?.timeToHitlMs ?? "n/a"}ms)`,
+    );
+  }
+
   // 3) One-click takeover visible in audit (office_admin)
   const takeover = await json(
     await fetch(`${BASE}/v1/offices/${OFFICE}/cases/${caseId}/takeover`, {
@@ -870,6 +933,38 @@ async function runChecks() {
         `OK office health overall=${officeHealth.overall} summary=${officeHealth.summary}`,
       );
     }
+  }
+
+  // 9) Office metrics rollup (cite/refuse/escalate/HITL + open count)
+  const metricsCustomer = await fetch(`${BASE}/v1/offices/${OFFICE}/metrics`, {
+    headers: roleHeaders("customer"),
+  });
+  if (metricsCustomer.status !== 403) {
+    fail(
+      "office metrics expected 403 for customer",
+      await metricsCustomer.text(),
+    );
+  } else {
+    console.log("OK office metrics customer forbidden");
+  }
+
+  const metricsRes = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/metrics`, {
+      headers: roleHeaders("office_admin"),
+    }),
+  );
+  const m = metricsRes.metrics;
+  if (
+    !m ||
+    typeof m.rates?.citeRate !== "number" ||
+    typeof m.openEscalations !== "number" ||
+    m.totals?.answerTurns < 1
+  ) {
+    fail("office metrics shape unexpected after smoke turns", metricsRes);
+  } else {
+    console.log(
+      `OK office metrics cite=${m.rates.citeRate.toFixed(2)} refuse=${m.rates.refuseRate?.toFixed(2)} escalate=${m.rates.softEscalateRate?.toFixed(2)} HITL=${m.rates.hitlRate?.toFixed(2)} open=${m.openEscalations}`,
+    );
   }
 
   if (process.exitCode) {

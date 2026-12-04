@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { postChat, type Citation, type ChatResult } from "@/lib/api";
+import {
+  postChat,
+  requestEscalate,
+  type Citation,
+  type ChatResult,
+} from "@/lib/api";
 
 type ThreadItem =
   | { kind: "customer"; body: string }
@@ -10,6 +15,8 @@ type ThreadItem =
       body: string;
       outcome: string;
       citations: Citation[];
+      /** Show escalate CTA only on the latest refused turn until used. */
+      escalateAvailable?: boolean;
     };
 
 type Props = {
@@ -31,6 +38,24 @@ export function ChatScreen({
   const [drawer, setDrawer] = useState<Citation | null>(null);
   const [pending, startTransition] = useTransition();
 
+  function appendAlex(data: ChatResult) {
+    setCaseId(data.caseId);
+    onCaseOpened(data.caseId);
+    setThread((t) => [
+      ...t.map((item) =>
+        item.kind === "alex" ? { ...item, escalateAvailable: false } : item,
+      ),
+      {
+        kind: "alex" as const,
+        body: data.reply,
+        outcome: data.outcome,
+        citations: data.citations ?? [],
+        escalateAvailable: data.outcome === "refused",
+      },
+    ]);
+    onTurnComplete?.();
+  }
+
   function send() {
     if (!message.trim()) return;
     const outbound = message.trim();
@@ -46,18 +71,31 @@ export function ChatScreen({
           caseId,
           customerRef: "maya",
         });
-        setCaseId(data.caseId);
-        onCaseOpened(data.caseId);
-        setThread((t) => [
-          ...t,
-          {
-            kind: "alex",
-            body: data.reply,
-            outcome: data.outcome,
-            citations: data.citations ?? [],
-          },
-        ]);
-        onTurnComplete?.();
+        appendAlex(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setChecking(false);
+      }
+    });
+  }
+
+  function escalateToHuman() {
+    if (!caseId) return;
+    setError(null);
+    setChecking(true);
+    const outbound = "Please escalate to a human.";
+    setThread((t) => [
+      ...t.map((item) =>
+        item.kind === "alex" ? { ...item, escalateAvailable: false } : item,
+      ),
+      { kind: "customer", body: outbound },
+    ]);
+
+    startTransition(async () => {
+      try {
+        const data = await requestEscalate(caseId, outbound);
+        appendAlex(data);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -104,10 +142,17 @@ export function ChatScreen({
                 {employeeName} · {item.outcome}
               </div>
               <div>{item.body}</div>
-              {item.outcome === "refused" ? (
-                <p style={{ margin: "0.65rem 0 0" }}>
-                  Want me to escalate to a human?
-                </p>
+              {item.escalateAvailable ? (
+                <div style={{ margin: "0.65rem 0 0" }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={pending || checking}
+                    onClick={escalateToHuman}
+                  >
+                    Escalate to a human
+                  </button>
+                </div>
               ) : null}
               {item.citations.length ? (
                 <div className="sources">

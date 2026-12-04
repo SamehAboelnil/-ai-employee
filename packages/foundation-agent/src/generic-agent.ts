@@ -2,11 +2,16 @@ import { createHash, randomUUID } from "node:crypto";
 import type {
   AgentBudget,
   Citation,
+  EscalationReason,
   PackToolSpec,
   TurnInput,
   TurnResult,
 } from "@ai-employee/foundation-contracts";
-import { getPack } from "@ai-employee/foundation-contracts";
+import {
+  getPack,
+  isCustomerEscalateRequest,
+  normalizeEscalationReason,
+} from "@ai-employee/foundation-contracts";
 import type { ActivityWriter, AuditWriter } from "@ai-employee/foundation-audit";
 import type { Retriever } from "@ai-employee/foundation-knowledge";
 import type { LlmGateway, LlmToolSpec } from "@ai-employee/foundation-llm";
@@ -72,6 +77,22 @@ export type GenericAgentDeps = {
   }) => Promise<{ id?: string; title: string }>;
   /** When empty retrieve: refuse (default) or escalate to human. */
   emptyRetrievePolicy?: "refuse" | "escalate";
+  /**
+   * AE-61 option A: soft escalate also opens HITL pause so Live lights up.
+   * Host wires store.takeover + audit `hitl.takeover` (reason from taxonomy).
+   * Called from `escalate_human` after outbound so send_channel is not blocked.
+   */
+  openHitlPause?: (args: {
+    officeId: string;
+    caseId: string;
+    actor: string;
+    reason: EscalationReason;
+  }) => Promise<void>;
+  /**
+   * When false, soft escalate stays non-pausing (option B inbox path).
+   * Default true when `openHitlPause` is provided.
+   */
+  softEscalateOpensHitl?: boolean;
   budgets?: Partial<AgentBudget>;
   getChunk?: (
     officeId: string,
@@ -173,10 +194,25 @@ export class GenericAgent {
     });
 
     this.toolBus.register("escalate_human", async (input) => {
-      return {
-        ok: true,
-        reason: String(input.reason ?? "ungrounded"),
-      };
+      const officeId = String(input.officeId);
+      const caseId = String(input.caseId);
+      const reason = normalizeEscalationReason(
+        input.reason ? String(input.reason) : "other",
+      );
+      const openHitl =
+        this.deps.softEscalateOpensHitl ?? Boolean(this.deps.openHitlPause);
+      if (openHitl && this.deps.openHitlPause) {
+        const row = await this.deps.loadCase(officeId, caseId);
+        if (row && !row.takenOverBy) {
+          await this.deps.openHitlPause({
+            officeId,
+            caseId,
+            actor: "escalate-hitl",
+            reason,
+          });
+        }
+      }
+      return { ok: true, reason };
     });
 
     this.toolBus.register("create_internal_task", async (input) => {
@@ -264,6 +300,30 @@ export class GenericAgent {
         payload: { actor: caseRow.takenOverBy },
       });
       return { turnId, outcome: "paused", reason: "hitl" };
+    }
+
+    const inboundText = caseRow.lastInbound?.trim() ?? "";
+    // Customer request-to-escalate (Chat CTA follow-up or utterance) — before KB.
+    if (inboundText && isCustomerEscalateRequest(inboundText)) {
+      const needsDisclosure = !caseRow.disclosureShownAt;
+      if (needsDisclosure && this.deps.markDisclosure) {
+        await this.deps.markDisclosure(input.officeId, input.caseId);
+        await this.deps.audit.append({
+          officeId: input.officeId,
+          caseId: input.caseId,
+          actor: "employee",
+          type: "disclosure.shown",
+          payload: {},
+        });
+      }
+      return this.escalateTurn({
+        input,
+        turnId,
+        tracker,
+        query: inboundText,
+        reason: "customer_requested",
+        needsDisclosure,
+      });
     }
 
     // Bind hired pack tools onto ToolBus for this turn (opaque; host-supplied).
@@ -913,6 +973,64 @@ export class GenericAgent {
     };
   }
 
+  /**
+   * Soft-escalate a case (customer Chat CTA or host). Opens HITL when option A
+   * is wired via `openHitlPause`.
+   */
+  async requestEscalate(args: {
+    officeId: string;
+    caseId: string;
+    reason?: EscalationReason | string;
+    query?: string;
+  }): Promise<TurnResult> {
+    const turnId = randomUUID();
+    const tracker = new BudgetTracker(this.budgets);
+    const caseRow = await this.deps.loadCase(args.officeId, args.caseId);
+    if (!caseRow) {
+      return { turnId, outcome: "error", reason: "case_not_found" };
+    }
+    if (caseRow.takenOverBy) {
+      return { turnId, outcome: "paused", reason: "hitl" };
+    }
+
+    this.toolBus.setHooks({
+      audit: this.deps.audit,
+      activity: this.deps.activity,
+      budgets: tracker,
+      ctx: {
+        officeId: args.officeId,
+        caseId: args.caseId,
+        turnId,
+        actor: "employee",
+      },
+    });
+
+    const needsDisclosure = !caseRow.disclosureShownAt;
+    if (needsDisclosure && this.deps.markDisclosure) {
+      await this.deps.markDisclosure(args.officeId, args.caseId);
+      await this.deps.audit.append({
+        officeId: args.officeId,
+        caseId: args.caseId,
+        actor: "employee",
+        type: "disclosure.shown",
+        payload: {},
+      });
+    }
+
+    return this.escalateTurn({
+      input: {
+        officeId: args.officeId,
+        caseId: args.caseId,
+        trigger: "inbound",
+      },
+      turnId,
+      tracker,
+      query: args.query ?? caseRow.lastInbound ?? "customer escalate request",
+      reason: normalizeEscalationReason(args.reason ?? "customer_requested"),
+      needsDisclosure,
+    });
+  }
+
   private async escalateTurn(args: {
     input: TurnInput;
     turnId: string;
@@ -921,7 +1039,8 @@ export class GenericAgent {
     reason: string;
     needsDisclosure: boolean;
   }): Promise<TurnResult> {
-    const { input, turnId, tracker, query, reason, needsDisclosure } = args;
+    const { input, turnId, tracker, query, needsDisclosure } = args;
+    const reason = normalizeEscalationReason(args.reason);
 
     await this.deps.activity.emit({
       officeId: input.officeId,
@@ -935,17 +1054,10 @@ export class GenericAgent {
       officeId: input.officeId,
       caseId: input.caseId,
       actor: "employee",
-      type: "answer.refused",
+      type: "answer.escalated",
       payload: { reason, escalated: true },
     });
 
-    if (tracker.canInvokeTool()) {
-      await this.toolBus.invoke("escalate_human", {
-        officeId: input.officeId,
-        caseId: input.caseId,
-        reason,
-      });
-    }
     if (tracker.canInvokeTool()) {
       await this.toolBus.invoke("create_internal_task", {
         officeId: input.officeId,
@@ -958,6 +1070,8 @@ export class GenericAgent {
       "I've escalated this to a human teammate who will follow up shortly.";
     const body = needsDisclosure ? DISCLOSURE + notice : notice;
 
+    // Send customer notice before escalate_human so option-A HITL pause
+    // does not block send_channel (same order as pack hardship outbound).
     if (tracker.canInvokeTool()) {
       await this.toolBus.invoke("send_channel", {
         officeId: input.officeId,
@@ -969,7 +1083,15 @@ export class GenericAgent {
         caseId: input.caseId,
         actor: "employee",
         type: "message.outbound",
-        payload: { outcome: "escalated" },
+        payload: { outcome: "escalated", reason },
+      });
+    }
+
+    if (tracker.canInvokeTool()) {
+      await this.toolBus.invoke("escalate_human", {
+        officeId: input.officeId,
+        caseId: input.caseId,
+        reason,
       });
     }
 

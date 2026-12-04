@@ -6,6 +6,7 @@ import {
   formatAedt,
   listCases,
   type AuditEvent,
+  type CaseHitlTiming,
 } from "@/lib/api";
 
 type Props = {
@@ -23,7 +24,9 @@ const LABEL: Record<string, string> = {
   "inbound.prepared": "inbound.prepared",
   "answer.grounded": "kb.cite / grounded",
   "answer.refused": "agent.refuse",
+  "answer.escalated": "agent.escalate",
   "hitl.takeover": "hitl.takeover",
+  "hitl.release": "hitl.release",
   "disclosure.shown": "disclosure.shown",
   "tool.requested": "tool.requested",
   "tool.completed": "tool.completed",
@@ -32,10 +35,22 @@ const LABEL: Record<string, string> = {
   "kb.draft.created": "kb.draft.created",
   "kb.draft.approved": "kb.draft.approved",
   "kb.draft.synced": "kb.draft.synced",
+  "kb.draft.rejected": "kb.draft.rejected",
 };
+
+function formatMs(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  return `${(ms / 60_000).toFixed(1)} min`;
+}
 
 export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
   const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [hitlTiming, setHitlTiming] = useState<CaseHitlTiming | null>(null);
+  const [filter, setFilter] = useState<"all" | "escalated" | "refused" | "hitl">(
+    "all",
+  );
   const [cases, setCases] = useState<{ id: string; customerRef: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +66,10 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
   useEffect(() => {
     if (!caseId) return;
     void fetchAudit(caseId)
-      .then((r) => setEvents(r.events))
+      .then((r) => {
+        setEvents(r.events);
+        setHitlTiming(r.hitlTiming ?? null);
+      })
       .catch((err) => setError(String(err)));
   }, [caseId]);
 
@@ -66,6 +84,24 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  const visible = events.filter((e) => {
+    if (filter === "all") return true;
+    if (filter === "escalated") {
+      return (
+        e.type === "answer.escalated" ||
+        (e.type === "answer.refused" && e.payload?.escalated === true) ||
+        (e.type === "message.outbound" && e.payload?.outcome === "escalated") ||
+        e.payload?.tool === "escalate_human"
+      );
+    }
+    if (filter === "refused") {
+      return (
+        e.type === "answer.refused" && e.payload?.escalated !== true
+      );
+    }
+    return e.type === "hitl.takeover" || e.type === "hitl.release";
+  });
 
   return (
     <section>
@@ -112,6 +148,57 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
         </div>
       ) : null}
 
+      {caseId && hitlTiming ? (
+        <div className="panel-block" style={{ marginBottom: "1rem", maxWidth: 720 }}>
+          <strong>HITL timing</strong>
+          <p className="quiet" style={{ margin: "0.35rem 0 0" }}>
+            Time-to-HITL {formatMs(hitlTiming.timeToHitlMs)}
+            {" · "}
+            Time-in-HITL {formatMs(hitlTiming.timeInHitlMs)}
+            {hitlTiming.takeoverReason
+              ? ` · reason ${hitlTiming.takeoverReason}`
+              : ""}
+          </p>
+        </div>
+      ) : null}
+
+      {caseId ? (
+        <div
+          style={{
+            marginBottom: "0.75rem",
+            display: "flex",
+            gap: "0.35rem",
+            flexWrap: "wrap",
+          }}
+          role="group"
+          aria-label="Audit event filter"
+        >
+          {(
+            [
+              ["all", "All"],
+              ["refused", "Refused"],
+              ["escalated", "Escalated"],
+              ["hitl", "HITL"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="btn-secondary"
+              data-active={filter === id}
+              onClick={() => setFilter(id)}
+              style={
+                filter === id
+                  ? { borderColor: "var(--accent)", color: "var(--accent-deep)" }
+                  : undefined
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {!caseId ? (
         <p className="quiet">Open a case from Chat or Live first.</p>
       ) : (
@@ -125,11 +212,13 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
               </tr>
             </thead>
             <tbody>
-              {events.map((e, i) => {
+              {visible.map((e, i) => {
                 const active =
                   highlightType &&
                   (e.type === highlightType ||
-                    LABEL[e.type]?.includes(highlightType.replace("agent.", "").replace("tool.kb.", "kb.")));
+                    LABEL[e.type]?.includes(
+                      highlightType.replace("agent.", "").replace("tool.kb.", "kb."),
+                    ));
                 return (
                   <tr
                     key={`${e.type}-${i}`}
@@ -154,7 +243,7 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
                   </tr>
                 );
               })}
-              {!events.length ? (
+              {!visible.length ? (
                 <tr>
                   <td colSpan={3} className="quiet">
                     No audit events yet

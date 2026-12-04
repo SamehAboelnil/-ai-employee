@@ -6,8 +6,9 @@ import {
   resolveWhatsAppHireStatus,
 } from "@ai-employee/foundation-channels";
 import { getPack } from "@ai-employee/foundation-contracts";
+import { aggregateOfficeMetrics } from "@ai-employee/foundation-trust";
 import { requireAuth } from "../auth.js";
-import { costMeter } from "../app-context.js";
+import { audit, costMeter } from "../app-context.js";
 import { buildOfficeHealth } from "../office-health-runtime.js";
 import { store } from "../store.js";
 
@@ -134,6 +135,35 @@ export async function officeRoutes(app: FastifyInstance) {
       }
       const health = await buildOfficeHealth(req.params.officeId);
       return { health };
+    },
+  );
+
+  /**
+   * Thin escalation / performance rollup from audit (AE-61).
+   * Auth: cost_meters.read (office_admin + ops) — same family as health.
+   */
+  app.get<{
+    Params: { officeId: string };
+    Querystring: { windowStart?: string };
+  }>(
+    "/v1/offices/:officeId/metrics",
+    { preHandler: requireAuth({ permissions: ["cost_meters.read"] }) },
+    async (req, reply) => {
+      if (req.params.officeId !== store.demo.officeId) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+      const events = await audit.list(req.params.officeId);
+      const cases = await store.listCases(req.params.officeId);
+      const metrics = aggregateOfficeMetrics({
+        officeId: req.params.officeId,
+        events,
+        cases: cases.map((c) => ({
+          id: c.id,
+          takenOverBy: c.takenOverBy ?? null,
+        })),
+        windowStart: req.query.windowStart ?? null,
+      });
+      return { metrics };
     },
   );
 }

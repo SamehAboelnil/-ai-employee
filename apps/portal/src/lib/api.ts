@@ -122,6 +122,45 @@ export type OfficeHealth = {
   };
 };
 
+/** Thin escalation / performance rollup (AE-61). */
+export type OfficeMetrics = {
+  officeId: string;
+  evaluatedAt: string;
+  windowStart: string | null;
+  openEscalationSlaMs: number;
+  totals: {
+    grounded: number;
+    refused: number;
+    escalated: number;
+    answerTurns: number;
+    hitlTakeovers: number;
+    casesWithTraffic: number;
+    casesWithHitl: number;
+  };
+  rates: {
+    citeRate: number | null;
+    refuseRate: number | null;
+    softEscalateRate: number | null;
+    hitlRate: number | null;
+  };
+  openEscalations: number;
+  hitlTiming: {
+    timeToHitlMsP50: number | null;
+    timeInHitlMsP50: number | null;
+    timeToHitlSamples: number;
+    timeInHitlSamples: number;
+  };
+};
+
+export type CaseHitlTiming = {
+  timeToHitlMs: number | null;
+  timeInHitlMs: number | null;
+  softEscalateAt: string | null;
+  takeoverAt: string | null;
+  releaseAt: string | null;
+  takeoverReason: string | null;
+};
+
 /** Active role for API calls — set by PortalShell via setApiRole. */
 let activeRole: PortalRole = "customer";
 
@@ -176,6 +215,15 @@ export async function fetchOfficeHealth(): Promise<{ health: OfficeHealth }> {
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/health`,
+      withAuth(),
+    ),
+  );
+}
+
+export async function fetchOfficeMetrics(): Promise<{ metrics: OfficeMetrics }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/metrics`,
       withAuth(),
     ),
   );
@@ -390,7 +438,7 @@ export function subscribeActivityStream(
 
 export async function fetchAudit(
   caseId: string,
-): Promise<{ events: AuditEvent[] }> {
+): Promise<{ events: AuditEvent[]; hitlTiming?: CaseHitlTiming }> {
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/audit`,
@@ -399,14 +447,36 @@ export async function fetchAudit(
   );
 }
 
-export async function takeover(caseId: string, actor = "ops") {
+export async function requestEscalate(
+  caseId: string,
+  message?: string,
+): Promise<ChatResult> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/request-escalate`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(
+          message ? { message } : { message: "Please escalate to a human." },
+        ),
+      }),
+    ),
+  );
+}
+
+export async function takeover(
+  caseId: string,
+  actor = "ops",
+  reason = "boss_manual",
+) {
   return json(
     await fetch(
       `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/cases/${caseId}/takeover`,
       withAuth({
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ actor }),
+        body: JSON.stringify({ actor, reason }),
       }),
     ),
   );

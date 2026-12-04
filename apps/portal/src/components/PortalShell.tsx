@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchEmployee,
   fetchOfficeHealth,
+  fetchOfficeMetrics,
   listPolicyDrafts,
   officeHealthTone,
   setApiRole,
   type Employee,
   type OfficeHealth,
+  type OfficeMetrics,
   type PortalRole,
 } from "@/lib/api";
 import {
@@ -51,11 +53,23 @@ function statusLabel(status: Employee["status"] | undefined) {
   return "On duty";
 }
 
+function pct(rate: number | null | undefined): string {
+  if (rate == null) return "—";
+  return `${Math.round(rate * 100)}%`;
+}
+
+function fmtMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${(ms / 60_000).toFixed(1)}m`;
+}
+
 export function PortalShell() {
   const [role, setRole] = useState<PortalRole>("customer");
   const [screen, setScreen] = useState<Screen>("chat");
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [officeHealth, setOfficeHealth] = useState<OfficeHealth | null>(null);
+  const [officeMetrics, setOfficeMetrics] = useState<OfficeMetrics | null>(null);
   const [healthExpanded, setHealthExpanded] = useState(false);
   const [pendingDraftCount, setPendingDraftCount] = useState(0);
   const [highlightDraftId, setHighlightDraftId] = useState<string | undefined>();
@@ -80,11 +94,15 @@ export function PortalShell() {
   const refreshOfficeHealth = useCallback(() => {
     if (role !== "office_admin" && role !== "ops") {
       setOfficeHealth(null);
+      setOfficeMetrics(null);
       return;
     }
     void fetchOfficeHealth()
       .then((res) => setOfficeHealth(res.health))
       .catch(() => setOfficeHealth(null));
+    void fetchOfficeMetrics()
+      .then((res) => setOfficeMetrics(res.metrics))
+      .catch(() => setOfficeMetrics(null));
   }, [role]);
 
   const refreshPendingDrafts = useCallback(() => {
@@ -241,6 +259,29 @@ export function PortalShell() {
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {officeMetrics ? (
+              <p
+                className="quiet office-metrics-strip"
+                style={{ fontSize: "0.72rem", margin: "0.4rem 0 0", lineHeight: 1.35 }}
+                title="Cite / refuse / soft-escalate / HITL rates + open escalations"
+              >
+                Cite {pct(officeMetrics.rates.citeRate)}
+                {" · "}
+                Refuse {pct(officeMetrics.rates.refuseRate)}
+                {" · "}
+                Escalate {pct(officeMetrics.rates.softEscalateRate)}
+                {" · "}
+                HITL {pct(officeMetrics.rates.hitlRate)}
+                {" · "}
+                Open {officeMetrics.openEscalations}
+                {officeMetrics.hitlTiming.timeToHitlMsP50 != null
+                  ? ` · t→HITL ${fmtMs(officeMetrics.hitlTiming.timeToHitlMsP50)}`
+                  : ""}
+                {officeMetrics.hitlTiming.timeInHitlMsP50 != null
+                  ? ` · t∈HITL ${fmtMs(officeMetrics.hitlTiming.timeInHitlMsP50)}`
+                  : ""}
+              </p>
             ) : null}
           </div>
         ) : null}

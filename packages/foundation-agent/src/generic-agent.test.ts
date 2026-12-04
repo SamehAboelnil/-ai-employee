@@ -61,9 +61,11 @@ class StubNativeToolsLlm implements LlmGateway {
 function makeAgent(opts?: {
   cases?: Map<string, CaseState>;
   emptyRetrievePolicy?: "refuse" | "escalate";
+  softEscalateOpensHitl?: boolean;
   budgets?: Partial<typeof DEFAULT_BUDGETS>;
   outbound?: string[];
   tasks?: { title: string }[];
+  hitlOpens?: { reason: string; actor: string }[];
   packId?: string | null;
   packHandlers?: Record<string, (input: Record<string, unknown>) => Promise<unknown>>;
   llm?: LlmGateway;
@@ -84,8 +86,22 @@ function makeAgent(opts?: {
   const cases = opts?.cases ?? new Map<string, CaseState>();
   const outbound: string[] = opts?.outbound ?? [];
   const tasks: { title: string }[] = opts?.tasks ?? [];
+  const hitlOpens: { reason: string; actor: string }[] = opts?.hitlOpens ?? [];
   const audit = new MemoryAuditWriter();
   const activity = new MemoryActivityWriter();
+  const openHitl =
+    opts?.softEscalateOpensHitl === false
+      ? undefined
+      : async (args: {
+          officeId: string;
+          caseId: string;
+          actor: string;
+          reason: string;
+        }) => {
+          const row = cases.get(args.caseId);
+          if (row) row.takenOverBy = args.actor;
+          hitlOpens.push({ reason: args.reason, actor: args.actor });
+        };
 
   const agent = new GenericAgent({
     retriever: new FixtureRetriever(),
@@ -93,6 +109,8 @@ function makeAgent(opts?: {
     audit,
     activity,
     emptyRetrievePolicy: opts?.emptyRetrievePolicy,
+    softEscalateOpensHitl: opts?.softEscalateOpensHitl,
+    openHitlPause: openHitl,
     budgets: opts?.budgets,
     loadCase: async (officeId, caseId) => {
       const row = cases.get(caseId);
@@ -117,7 +135,7 @@ function makeAgent(opts?: {
     routePackTool: opts?.routePackTool,
   });
 
-  return { agent, audit, activity, cases, outbound, tasks };
+  return { agent, audit, activity, cases, outbound, tasks, hitlOpens };
 }
 
 describe("BudgetTracker", () => {
@@ -313,10 +331,12 @@ describe("GenericAgent.turn", () => {
       lastInbound: "zzzzqxqnonexistenttokenxyz",
     });
     const tasks: { title: string }[] = [];
-    const { agent, activity } = makeAgent({
+    const hitlOpens: { reason: string; actor: string }[] = [];
+    const { agent, activity, audit } = makeAgent({
       cases: new Map([[row.id, row]]),
       emptyRetrievePolicy: "escalate",
       tasks,
+      hitlOpens,
     });
 
     const result = await agent.turn({
@@ -327,8 +347,56 @@ describe("GenericAgent.turn", () => {
 
     expect(result.outcome).toBe("escalated");
     expect(tasks.length).toBe(1);
+    expect(hitlOpens).toEqual([
+      { reason: "empty_retrieve", actor: "escalate-hitl" },
+    ]);
+    expect(row.takenOverBy).toBe("escalate-hitl");
     const events = await activity.list(OFFICE, row.id, result.turnId);
     expect(events.some((e) => e.type === "agent.escalating")).toBe(true);
+    const audits = await audit.list(OFFICE, row.id);
+    expect(audits.some((a) => a.type === "answer.escalated")).toBe(true);
+    expect(audits.some((a) => a.type === "answer.refused")).toBe(false);
+  });
+
+  it("customer requestEscalate opens HITL with customer_requested", async () => {
+    const row = makeCase({ lastInbound: "unknown sandwich xyzzy" });
+    const hitlOpens: { reason: string; actor: string }[] = [];
+    const { agent, audit } = makeAgent({
+      cases: new Map([[row.id, row]]),
+      hitlOpens,
+    });
+
+    const result = await agent.requestEscalate({
+      officeId: OFFICE,
+      caseId: row.id,
+      reason: "customer_requested",
+      query: "Please escalate to a human.",
+    });
+
+    expect(result.outcome).toBe("escalated");
+    expect(result.reason).toBe("customer_requested");
+    expect(hitlOpens[0]?.reason).toBe("customer_requested");
+    const audits = await audit.list(OFFICE, row.id);
+    const esc = audits.find((a) => a.type === "answer.escalated");
+    expect(esc?.payload.reason).toBe("customer_requested");
+  });
+
+  it("customer escalate utterance routes before KB retrieve", async () => {
+    const row = makeCase({ lastInbound: "Please escalate to a human." });
+    const { agent, audit } = makeAgent({
+      cases: new Map([[row.id, row]]),
+    });
+
+    const result = await agent.turn({
+      officeId: OFFICE,
+      caseId: row.id,
+      trigger: "inbound",
+    });
+
+    expect(result.outcome).toBe("escalated");
+    expect(result.reason).toBe("customer_requested");
+    const audits = await audit.list(OFFICE, row.id);
+    expect(audits.some((a) => a.type === "answer.escalated")).toBe(true);
   });
 
   it("pauses outbound when HITL takeover is set", async () => {

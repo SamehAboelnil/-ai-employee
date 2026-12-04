@@ -10,6 +10,8 @@ export const AuditEventTypeSchema = z.enum([
   "retrieve.executed",
   "answer.grounded",
   "answer.refused",
+  /** Soft escalate — distinct from refuse so Ops can filter at a glance. */
+  "answer.escalated",
   "tool.requested",
   "tool.completed",
   "pack.tools.bound",
