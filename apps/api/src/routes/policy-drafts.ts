@@ -1,7 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import {
+  ApprovePolicyDraftSchema,
   CreatePolicyDraftSchema,
   PolicyDraftStatusSchema,
+  UpdatePolicyDraftSchema,
 } from "@ai-employee/foundation-contracts";
 import { actorFromAuth, requireAuth } from "../auth.js";
 import { audit } from "../app-context.js";
@@ -120,7 +122,12 @@ export async function policyDraftRoutes(app: FastifyInstance) {
       if (!assertOffice(officeId)) {
         return reply.code(403).send({ error: "office_forbidden" });
       }
-      let statusFilter: "draft" | "approved" | "synced" | undefined;
+      let statusFilter:
+        | "draft"
+        | "approved"
+        | "synced"
+        | "rejected"
+        | undefined;
       if (req.query.status) {
         const parsed = PolicyDraftStatusSchema.safeParse(req.query.status);
         if (!parsed.success) {
@@ -151,15 +158,56 @@ export async function policyDraftRoutes(app: FastifyInstance) {
     },
   );
 
-  /**
-   * Explicit Office Admin approve → register upload source → sync into office KB.
-   * One deliberate action; never silent.
-   */
+  /** Edit title/body while draft is still open (not synced/rejected). */
+  app.patch<{
+    Params: { officeId: string; draftId: string };
+    Body: unknown;
+  }>(
+    "/v1/offices/:officeId/policy-drafts/:draftId",
+    { preHandler: requireAuth({ permissions: ["knowledge.write"] }) },
+    async (req, reply) => {
+      const { officeId, draftId } = req.params;
+      if (!assertOffice(officeId)) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+
+      const parsed = UpdatePolicyDraftSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: "invalid_body", details: parsed.error.flatten() });
+      }
+      if (
+        parsed.data.title === undefined &&
+        parsed.data.body === undefined
+      ) {
+        return reply.code(400).send({ error: "nothing_to_update" });
+      }
+
+      const draft = await store.getPolicyDraft(officeId, draftId);
+      if (!draft) return reply.code(404).send({ error: "not_found" });
+      if (draft.status === "synced" || draft.status === "rejected") {
+        return reply.code(409).send({ error: "draft_not_editable" });
+      }
+
+      const next = await store.updatePolicyDraft(officeId, draftId, {
+        ...(parsed.data.title !== undefined
+          ? { title: parsed.data.title.trim() }
+          : {}),
+        ...(parsed.data.body !== undefined
+          ? { body: parsed.data.body.trim() }
+          : {}),
+      });
+      return { ok: true, draft: next };
+    },
+  );
+
+  /** Discard a pending promote so it does not clutter KB Sync. */
   app.post<{
     Params: { officeId: string; draftId: string };
     Body: { actor?: string };
   }>(
-    "/v1/offices/:officeId/policy-drafts/:draftId/approve",
+    "/v1/offices/:officeId/policy-drafts/:draftId/reject",
     { preHandler: requireAuth({ permissions: ["knowledge.write"] }) },
     async (req, reply) => {
       const { officeId, draftId } = req.params;
@@ -170,16 +218,86 @@ export async function policyDraftRoutes(app: FastifyInstance) {
       const draft = await store.getPolicyDraft(officeId, draftId);
       if (!draft) return reply.code(404).send({ error: "not_found" });
       if (draft.status === "synced") {
+        return reply.code(409).send({ error: "draft_already_synced" });
+      }
+      if (draft.status === "rejected") {
         return { ok: true, draft, deduped: true };
       }
 
       const actor = actorFromAuth(req.auth, req.body?.actor ?? "office-admin");
+      const rejectedAt = new Date().toISOString();
+      const next = await store.updatePolicyDraft(officeId, draftId, {
+        status: "rejected",
+        rejectedBy: actor,
+        rejectedAt,
+      });
+
+      await audit.append({
+        officeId,
+        caseId: draft.caseId,
+        actor,
+        type: "kb.draft.rejected",
+        payload: {
+          draftId: draft.id,
+          title: draft.title,
+          kind: draft.kind,
+        },
+      });
+
+      return { ok: true, draft: next };
+    },
+  );
+
+  /**
+   * Explicit Office Admin approve → register upload source → sync into office KB.
+   * One deliberate action; never silent. Uses edited title/body on the draft.
+   */
+  app.post<{
+    Params: { officeId: string; draftId: string };
+    Body: unknown;
+  }>(
+    "/v1/offices/:officeId/policy-drafts/:draftId/approve",
+    { preHandler: requireAuth({ permissions: ["knowledge.write"] }) },
+    async (req, reply) => {
+      const { officeId, draftId } = req.params;
+      if (!assertOffice(officeId)) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+
+      const parsed = ApprovePolicyDraftSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: "invalid_body", details: parsed.error.flatten() });
+      }
+
+      const draft = await store.getPolicyDraft(officeId, draftId);
+      if (!draft) return reply.code(404).send({ error: "not_found" });
+      if (draft.status === "rejected") {
+        return reply.code(409).send({ error: "draft_rejected" });
+      }
+      if (draft.status === "synced") {
+        return { ok: true, draft, deduped: true };
+      }
+
+      const actor = actorFromAuth(
+        req.auth,
+        parsed.data.actor ?? "office-admin",
+      );
       const approvedAt = new Date().toISOString();
+      const title =
+        parsed.data.title?.trim() || draft.title.trim() || "Policy from Live";
+      const body = parsed.data.body?.trim() || draft.body.trim();
+      if (!body) {
+        return reply.code(400).send({ error: "body_empty" });
+      }
 
       let next = await store.updatePolicyDraft(officeId, draftId, {
         status: "approved",
         approvedBy: actor,
         approvedAt,
+        title,
+        body,
       });
       if (!next) return reply.code(404).send({ error: "not_found" });
 
@@ -190,20 +308,20 @@ export async function policyDraftRoutes(app: FastifyInstance) {
         type: "kb.draft.approved",
         payload: {
           draftId: draft.id,
-          title: draft.title,
+          title,
           kind: draft.kind,
         },
       });
 
       await ensureDemoOfficeInDb();
 
-      const filename = `${draft.title
+      const filename = `${title
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "")
         .slice(0, 48) || "policy-draft"}.md`;
 
-      const content = `# ${draft.title}\n\n${draft.body}\n`;
+      const content = `# ${title}\n\n${body}\n`;
 
       await audit.append({
         officeId,
@@ -223,7 +341,7 @@ export async function policyDraftRoutes(app: FastifyInstance) {
             officeId,
             type: "upload",
             config: {
-              title: draft.title,
+              title,
               filename,
               content,
               contentType: "text/markdown",
@@ -280,7 +398,7 @@ export async function policyDraftRoutes(app: FastifyInstance) {
             draftId: draft.id,
             sourceId,
             chunks: report.chunks,
-            title: draft.title,
+            title,
           },
         });
 
@@ -297,11 +415,9 @@ export async function policyDraftRoutes(app: FastifyInstance) {
           },
         };
 
-        const previewHits = await vectorRetriever.search(
-          officeId,
-          draft.title,
-          { k: 1 },
-        );
+        const previewHits = await vectorRetriever.search(officeId, title, {
+          k: 1,
+        });
         const preview = previewHits[0]
           ? {
               title: previewHits[0].title,
@@ -311,9 +427,9 @@ export async function policyDraftRoutes(app: FastifyInstance) {
               excerpt: previewHits[0].excerpt,
             }
           : {
-              title: draft.title,
+              title,
               section: "§policy",
-              excerpt: draft.body.slice(0, 280),
+              excerpt: body.slice(0, 280),
             };
 
         return {

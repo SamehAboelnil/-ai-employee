@@ -253,6 +253,8 @@ export class MemoryRuntimeStore implements RuntimeStore {
         | "knowledgeSourceId"
         | "title"
         | "body"
+        | "rejectedBy"
+        | "rejectedAt"
       >
     >,
   ): Promise<PolicyDraft | null> {

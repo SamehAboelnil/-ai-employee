@@ -51,7 +51,7 @@ Demo office: `11111111-1111-4111-8111-111111111111` · employee **Alex**.
 | Concern | Default | Notes |
 | --- | --- | --- |
 | LLM / embeddings | `mock` / `stub` | Set `LLM_MODE=bedrock` only with AU credentials |
-| Chat KB | `KB_MODE=fixture` | Handbook; use `vector` + `KB_STORE=postgres` after ingest |
+| Chat KB | `KB_MODE=fixture` | Handbook + ingested uploads (merged); `vector` + `KB_STORE=postgres` for vector-only |
 | Persistence | `DATABASE_URL` → Postgres | Unset URL → in-memory (CI without Docker) |
 | Outbox | `OUTBOX_MODE=memory` | API inline flush; `postgres` needs worker |
 | Channels | stub / unsigned webhooks | Twilio/Mailpit optional — see local-dev §D–G |
@@ -126,7 +126,7 @@ curl -s -X POST "http://localhost:3001/v1/offices/$OFFICE/cases/$CASE/release" \
 | `DATABASE_URL` | Compose default | Case/Session + audit + employee in Postgres; unset → memory |
 | `RUNTIME_STORE` / `AUDIT_STORE` | (auto) | `memory` \| `postgres` override |
 | `OUTBOX_MODE` | `memory` | `memory` (inline) \| `postgres` (worker) |
-| `KB_MODE` | `fixture` | Chat Retriever (`fixture` \| `vector`) |
+| `KB_MODE` | `fixture` | Chat Retriever (`fixture` merges handbook+uploads \| `vector`) |
 | `KB_STORE` | `memory` | Registry (`memory` \| `postgres`) |
 | `EMBED_MODE` | `stub` | Local deterministic embeddings |
 | `CONFLUENCE_MODE` | `mock` | Primary KB connector (`mock` \| `live`) |

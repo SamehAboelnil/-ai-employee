@@ -1,5 +1,6 @@
 export * from "./retriever.js";
 export * from "./fixture-retriever.js";
+export * from "./merged-retriever.js";
 export * from "./chunking.js";
 export * from "./embedder.js";
 export * from "./store.js";

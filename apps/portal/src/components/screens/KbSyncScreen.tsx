@@ -7,14 +7,24 @@ import {
   formatAedt,
   listPolicyDrafts,
   registerKbSource,
+  rejectPolicyDraft,
   syncKb,
+  updatePolicyDraft,
   type KbSource,
   type PolicyDraft,
 } from "@/lib/api";
 
-export function KbSyncScreen() {
+type Props = {
+  highlightDraftId?: string;
+  onSynced?: () => void;
+};
+
+export function KbSyncScreen({ highlightDraftId, onSynced }: Props) {
   const [sources, setSources] = useState<KbSource[]>([]);
   const [drafts, setDrafts] = useState<PolicyDraft[]>([]);
+  const [edits, setEdits] = useState<
+    Record<string, { title: string; body: string }>
+  >({});
   const [spaceKey, setSpaceKey] = useState("HANDBOOK");
   const [folderId, setFolderId] = useState("mock-folder-handbook");
   const [uploadTitle, setUploadTitle] = useState("Office FAQ upload");
@@ -31,12 +41,29 @@ export function KbSyncScreen() {
       .then(([kb, policy]) => {
         setSources(kb.sources);
         setDrafts(policy.drafts);
+        setEdits((prev) => {
+          const next = { ...prev };
+          for (const d of policy.drafts) {
+            if (d.status === "draft" || d.status === "approved") {
+              if (!next[d.id]) {
+                next[d.id] = { title: d.title, body: d.body };
+              }
+            }
+          }
+          return next;
+        });
       })
       .catch((err) => setError(String(err)));
   }, []);
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!highlightDraftId) return;
+    const el = document.getElementById(`policy-draft-${highlightDraftId}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightDraftId, drafts]);
 
   function resync(source: KbSource) {
     setError(null);
@@ -46,6 +73,7 @@ export function KbSyncScreen() {
         setSources((prev) =>
           prev.map((s) => (s.id === source.id ? res.source : s)),
         );
+        onSynced?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -68,6 +96,7 @@ export function KbSyncScreen() {
           const without = prev.filter((s) => s.id !== synced.source.id);
           return [...without, { ...synced.source, type: "confluence" }];
         });
+        onSynced?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -90,6 +119,7 @@ export function KbSyncScreen() {
           const without = prev.filter((s) => s.id !== synced.source.id);
           return [...without, { ...synced.source, type: "google_drive" }];
         });
+        onSynced?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -114,6 +144,7 @@ export function KbSyncScreen() {
           const without = prev.filter((s) => s.id !== synced.source.id);
           return [...without, { ...synced.source, type: "upload" }];
         });
+        onSynced?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -136,6 +167,7 @@ export function KbSyncScreen() {
           const without = prev.filter((s) => s.id !== synced.source.id);
           return [...without, { ...synced.source, type: "url" }];
         });
+        onSynced?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -145,9 +177,22 @@ export function KbSyncScreen() {
   function approveDraft(draft: PolicyDraft) {
     setError(null);
     setNotice(null);
+    const edit = edits[draft.id] ?? { title: draft.title, body: draft.body };
     startTransition(async () => {
       try {
-        const res = await approvePolicyDraft(draft.id);
+        if (
+          edit.title.trim() !== draft.title ||
+          edit.body.trim() !== draft.body
+        ) {
+          await updatePolicyDraft(draft.id, {
+            title: edit.title.trim(),
+            body: edit.body.trim(),
+          });
+        }
+        const res = await approvePolicyDraft(draft.id, {
+          title: edit.title.trim(),
+          body: edit.body.trim(),
+        });
         setDrafts((prev) =>
           prev.map((d) => (d.id === res.draft.id ? res.draft : d)),
         );
@@ -160,8 +205,26 @@ export function KbSyncScreen() {
         setNotice(
           res.deduped
             ? `“${res.draft.title}” was already synced.`
-            : `Approved & synced “${res.draft.title}” into the office KB.`,
+            : `Approved & synced “${res.draft.title}” into the office KB — Chat can cite it on the default local path.`,
         );
+        load();
+        onSynced?.();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  function discardDraft(draft: PolicyDraft) {
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      try {
+        const res = await rejectPolicyDraft(draft.id);
+        setDrafts((prev) =>
+          prev.map((d) => (d.id === res.draft.id ? res.draft : d)),
+        );
+        setNotice(`Discarded draft “${res.draft.title}”.`);
         load();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -179,7 +242,9 @@ export function KbSyncScreen() {
     sources[0] ??
     null;
   const healthy = primary?.status === "healthy";
-  const pendingDrafts = drafts.filter((d) => d.status !== "synced");
+  const pendingDrafts = drafts.filter(
+    (d) => d.status === "draft" || d.status === "approved",
+  );
 
   return (
     <section>
@@ -200,35 +265,79 @@ export function KbSyncScreen() {
             Policy drafts
           </div>
           <p className="quiet" style={{ marginTop: 0 }}>
-            Promoted from Live HITL replies. Approve to sync into the handbook.
+            Promoted from Live HITL replies. Edit title/body, then Approve &
+            sync into the handbook — or discard.
           </p>
           <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {pendingDrafts.map((d) => (
-              <li
-                key={d.id}
-                style={{
-                  borderTop: "1px solid var(--border, #ddd)",
-                  padding: "0.75rem 0",
-                }}
-              >
-                <div style={{ fontWeight: 650 }}>{d.title}</div>
-                <div className="quiet" style={{ margin: "0.25rem 0 0.5rem" }}>
-                  {d.status} · from case {d.caseId.slice(0, 8)}… ·{" "}
-                  {formatAedt(d.createdAt)}
-                </div>
-                <p style={{ margin: "0 0 0.65rem", lineHeight: 1.45 }}>
-                  {d.body.slice(0, 280)}
-                  {d.body.length > 280 ? "…" : ""}
-                </p>
-                <button
-                  className="btn-primary"
-                  disabled={pending}
-                  onClick={() => approveDraft(d)}
+            {pendingDrafts.map((d) => {
+              const edit = edits[d.id] ?? { title: d.title, body: d.body };
+              const highlighted = highlightDraftId === d.id;
+              return (
+                <li
+                  key={d.id}
+                  id={`policy-draft-${d.id}`}
+                  style={{
+                    borderTop: "1px solid var(--border, #ddd)",
+                    padding: "0.75rem 0",
+                    background: highlighted
+                      ? "color-mix(in srgb, var(--accent) 12%, transparent)"
+                      : undefined,
+                    borderRadius: highlighted ? 8 : undefined,
+                    paddingInline: highlighted ? "0.65rem" : undefined,
+                  }}
                 >
-                  {pending ? "Approving…" : "Approve & sync"}
-                </button>
-              </li>
-            ))}
+                  <div className="quiet" style={{ marginBottom: "0.5rem" }}>
+                    {d.status} · from case {d.caseId.slice(0, 8)}… ·{" "}
+                    {formatAedt(d.createdAt)}
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`draft-title-${d.id}`}>Title</label>
+                    <input
+                      id={`draft-title-${d.id}`}
+                      value={edit.title}
+                      onChange={(e) =>
+                        setEdits((prev) => ({
+                          ...prev,
+                          [d.id]: { ...edit, title: e.target.value },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`draft-body-${d.id}`}>Body</label>
+                    <textarea
+                      id={`draft-body-${d.id}`}
+                      value={edit.body}
+                      rows={5}
+                      onChange={(e) =>
+                        setEdits((prev) => ({
+                          ...prev,
+                          [d.id]: { ...edit, body: e.target.value },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <button
+                      className="btn-primary"
+                      disabled={
+                        pending || !edit.title.trim() || !edit.body.trim()
+                      }
+                      onClick={() => approveDraft(d)}
+                    >
+                      {pending ? "Approving…" : "Approve & sync"}
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      disabled={pending}
+                      onClick={() => discardDraft(d)}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

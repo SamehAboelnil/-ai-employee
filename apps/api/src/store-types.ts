@@ -129,7 +129,8 @@ export interface RuntimeStore {
   markSynced(): Promise<KbSourceState>;
 
   /**
-   * Boss HITL → KB draft store (in-memory for M0 thin slice).
+   * Boss HITL → KB draft store.
+   * Memory mode: in-process Map. Postgres mode: durable `policy_drafts` table.
    * Drafts are never knowledge until approve + sync.
    */
   createPolicyDraft(
@@ -160,6 +161,8 @@ export interface RuntimeStore {
         | "knowledgeSourceId"
         | "title"
         | "body"
+        | "rejectedBy"
+        | "rejectedAt"
       >
     >,
   ): Promise<PolicyDraft | null>;
