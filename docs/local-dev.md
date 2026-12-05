@@ -105,6 +105,26 @@ Set `AUTH_MODE=clerk` (+ `CLERK_SECRET_KEY`) or `AUTH_MODE=auth0` (+ `AUTH0_DOMA
 
 ## Demo script (portal + curls)
 
+### Customer demo agents (one command)
+
+With API (+ portal) already up, launch named customer personas so Alex responds and Chat / Live / presence move:
+
+```bash
+make demo-customers
+# equivalent: DEMO_CUSTOMERS_EXTERNAL_API=1 pnpm demo:customers
+# subset:     DEMO_CUSTOMERS=maya,jordan make demo-customers
+```
+
+| Persona | Channel | Beat |
+| --- | --- | --- |
+| **Maya** | Portal chat | Hours FAQ → grounded |
+| **Jordan** | Portal chat | Out-of-scope → refuse |
+| **Sam** | Portal + request-escalate | Soft escalate → HITL pause |
+| **Riley** | Email webhook (Postmark-shaped) | Hours inject → grounded |
+| **Priya** | SMS webhook (Twilio-shaped) | Hours inject → grounded |
+
+Demo load only (mock LLM/KB) — not production multi-tenant bots. Headless without a shared portal API: `DEMO_CUSTOMERS_SPAWN=1 pnpm demo:customers`.
+
 ### A. Grounded FAQ with citations
 
 Portal → **Customer** → Chat → ask: `What are your office hours?`  
@@ -538,6 +558,7 @@ Restart API, then Hire/KB Sync with your real Drive `folderId` (optional `fileId
 | `make proto` | Migrate + seed/sanity handbook |
 | `make dev-api` / `dev-worker` / `dev-portal` | Dev servers (:3001 / :3002 / :3000) |
 | `make smoke` | Happy-path smoke without AWS |
+| `make demo-customers` | Named customer personas against local API (Chat/Live/presence) |
 | `make eval` | Grounding + Property pack workflow goldens (mock; no AWS) |
 | `make eval-grounding` | Foundation cite-or-refuse golden set |
 | `make eval-property` | Property Office pack workflow golden set |
