@@ -1375,6 +1375,7 @@ code {
   color: var(--danger);
   background: transparent;
   border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
