@@ -61,7 +61,7 @@ function statusLabel(status: Employee["status"] | undefined) {
 
 function presenceLabel(state: PresenceState | null | undefined) {
   if (state === "working") return "Working";
-  if (state === "paused") return "Paused";
+  if (state === "paused") return "Paused · human";
   if (state === "idle") return "Idle";
   return null;
 }

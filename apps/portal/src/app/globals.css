@@ -816,6 +816,11 @@ code {
   background: color-mix(in srgb, var(--panel-raised) 80%, transparent);
 }
 
+.case-chrome-title {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
 .panel-block {
   background: var(--panel-raised);
   border: 1px solid var(--line);
@@ -1134,6 +1139,40 @@ code {
   color: var(--ink-soft);
   font-size: 0.84rem;
   line-height: 1.35;
+}
+
+.presence-active-case {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-raised) 70%, var(--rail));
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.presence-active-case-label {
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.presence-active-case-value {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.presence-active-case-persona,
+.presence-active-case-hitl {
+  color: var(--ink-soft);
+}
+
+.presence-active-case-hitl {
+  color: var(--warn);
+  font-weight: 600;
 }
 
 .live-window-head {

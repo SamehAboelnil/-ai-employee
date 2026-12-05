@@ -3,6 +3,8 @@
  * Customers get soft labels; Boss/Ops keep Live activity vocabulary.
  */
 
+import { hitlHumanLabel } from "./live-case-clarity.js";
+
 export type PresenceState = "working" | "idle" | "paused";
 
 export type PresenceActivityInput = {
@@ -102,21 +104,28 @@ export function deriveEmployeePresence(input: {
     at: e.createdAt,
   }));
 
+  // Case-scoped pause only — do not treat office hire `paused` as this case's HITL
+  // (another case may hold the takeover after demo-customers / Sam escalate).
   const paused =
-    Boolean(input.takenOverBy) ||
-    input.employeeStatus === "paused" ||
-    events.at(-1)?.type === "agent.paused";
+    Boolean(input.takenOverBy) || events.at(-1)?.type === "agent.paused";
 
   if (paused) {
     const escalated = isEscalatedPause(input.takenOverBy, events);
-    const statusLine = soft
-      ? escalated
+    const human = hitlHumanLabel(input.takenOverBy) ?? "Boss";
+    const latestLine = events.filter((e) => e.statusLine).at(-1)?.statusLine;
+    const spendCap = Boolean(latestLine && /spend-?cap/i.test(latestLine));
+    let statusLine: string;
+    if (soft) {
+      statusLine = escalated
         ? "Escalated — a human will take over"
-        : "Paused — a human has the case"
-      : escalated
-        ? "Paused — escalated to human"
-        : events.filter((e) => e.statusLine).at(-1)?.statusLine ??
-          "Paused — human takeover";
+        : `Paused — ${human} has the case`;
+    } else if (spendCap) {
+      statusLine = `Paused — HITL · ${human} · spend-cap`;
+    } else if (escalated) {
+      statusLine = `Paused — HITL · ${human} (escalated)`;
+    } else {
+      statusLine = `Paused — HITL · ${human}`;
+    }
     return {
       presence: "paused",
       statusLine,

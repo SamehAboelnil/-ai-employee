@@ -18,6 +18,7 @@ import {
   costMeter,
   persistenceMode,
 } from "../app-context.js";
+import { hitlHumanLabel } from "../live-case-clarity.js";
 import { enqueueChannelSend } from "../outbox-runtime.js";
 import { store } from "../store.js";
 
@@ -396,12 +397,13 @@ export async function chatRoutes(app: FastifyInstance) {
         payload: { reason },
       });
       const { activity: activityWriter } = await import("../app-context.js");
+      const human = hitlHumanLabel(actor) ?? "Boss";
       await activityWriter.emit({
         officeId,
         caseId,
         turnId: "00000000-0000-4000-8000-000000000000",
         type: "agent.paused",
-        statusLine: "Paused — human takeover",
+        statusLine: `Paused — HITL · ${human}`,
         payload: { actor, reason },
       });
       return { ok: true, case: row };

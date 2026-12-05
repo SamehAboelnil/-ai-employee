@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "echo 'lint ok'",
-    "test": "tsx --test src/memory-store.offboard.test.ts src/employee-presence.test.ts",
+    "test": "tsx --test src/memory-store.offboard.test.ts src/employee-presence.test.ts src/live-case-clarity.test.ts",
     "proto": "tsx src/proto-seed.ts"
   },
   "dependencies": {

@@ -8,6 +8,8 @@ type Props = {
   initial: string;
   state: PresenceState;
   statusLine: string;
+  /** HITL human when paused — Boss / Office Admin. */
+  humanLabel?: string | null;
   /** Slightly larger on Live panel */
   size?: "strip" | "panel";
 };
@@ -28,6 +30,7 @@ export function PresenceFigure({
   initial,
   state,
   statusLine,
+  humanLabel,
   size = "strip",
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -37,7 +40,9 @@ export function PresenceFigure({
     state === "working"
       ? "Working"
       : state === "paused"
-        ? "Paused"
+        ? humanLabel
+          ? `Paused · ${humanLabel}`
+          : "Paused · human"
         : "Idle";
 
   useEffect(() => {

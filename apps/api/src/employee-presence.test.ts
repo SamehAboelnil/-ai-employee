@@ -57,7 +57,7 @@ describe("deriveEmployeePresence", () => {
     assert.ok(r.window[0]!.label.includes("hits=2"));
   });
 
-  it("marks paused on takeover", () => {
+  it("marks paused on takeover with Office Admin label", () => {
     const r = deriveEmployeePresence({
       role: "office_admin",
       employeeStatus: "paused",
@@ -73,6 +73,26 @@ describe("deriveEmployeePresence", () => {
       nowMs: NOW,
     });
     assert.equal(r.presence, "paused");
+    assert.match(r.statusLine, /HITL · Office Admin/);
+  });
+
+  it("does not pause a case solely because hire status is paused", () => {
+    const r = deriveEmployeePresence({
+      role: "office_admin",
+      employeeStatus: "paused",
+      takenOverBy: null,
+      activeCaseId: "11111111-1111-4111-8111-111111111101",
+      events: [
+        {
+          type: "agent.grounded",
+          statusLine: "Grounded",
+          createdAt: new Date(NOW - 2_000).toISOString(),
+        },
+      ],
+      nowMs: NOW,
+    });
+    assert.equal(r.presence, "idle");
+    assert.equal(r.statusLine, "Grounded");
   });
 
   it("forces working when chatInFlight", () => {
