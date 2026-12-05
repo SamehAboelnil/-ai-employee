@@ -109,12 +109,13 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
   return (
     <section>
       <div
+        className="screen-head"
         style={{
           display: "flex",
           flexWrap: "wrap",
           gap: "0.75rem",
           justifyContent: "space-between",
-          alignItems: "baseline",
+          alignItems: "flex-start",
         }}
       >
         <div>
@@ -133,17 +134,13 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
       </div>
 
       {cases.length ? (
-        <div style={{ marginBottom: "1rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div className="chip-row">
           {cases.map((c) => (
             <button
               key={c.id}
               className="btn-secondary"
+              data-active={c.id === caseId}
               onClick={() => onCaseChange(c.id)}
-              style={
-                c.id === caseId
-                  ? { borderColor: "var(--accent)", color: "var(--accent-deep)" }
-                  : undefined
-              }
             >
               {c.customerRef}
             </button>
@@ -166,16 +163,7 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
       ) : null}
 
       {caseId ? (
-        <div
-          style={{
-            marginBottom: "0.75rem",
-            display: "flex",
-            gap: "0.35rem",
-            flexWrap: "wrap",
-          }}
-          role="group"
-          aria-label="Audit event filter"
-        >
+        <div className="chip-row" role="group" aria-label="Audit event filter">
           {(
             [
               ["all", "All"],
@@ -191,11 +179,6 @@ export function AuditScreen({ caseId, highlightType, onCaseChange }: Props) {
               className="btn-secondary"
               data-active={filter === id}
               onClick={() => setFilter(id)}
-              style={
-                filter === id
-                  ? { borderColor: "var(--accent)", color: "var(--accent-deep)" }
-                  : undefined
-              }
             >
               {label}
             </button>

@@ -209,6 +209,9 @@ export function PortalShell() {
   return (
     <div className="app-shell">
       <aside className="rail">
+        <div className="rail-product" aria-label="Product">
+          AI Employee <span>· office</span>
+        </div>
         <div className="rail-brand">
           <div className="avatar" aria-hidden>
             {employee?.avatarInitial ?? "A"}
@@ -274,7 +277,6 @@ export function PortalShell() {
             {officeMetrics ? (
               <p
                 className="quiet office-metrics-strip"
-                style={{ fontSize: "0.72rem", margin: "0.4rem 0 0", lineHeight: 1.35 }}
                 title="Cite / refuse / soft-escalate / HITL + spend/hardship/policy rates"
               >
                 Cite {pct(officeMetrics.rates.citeRate)}
@@ -324,8 +326,8 @@ export function PortalShell() {
           ))}
         </nav>
 
-        <p className="quiet" style={{ marginTop: "auto", fontSize: "0.78rem" }}>
-          Foundation M0 · channels + KB only
+        <p className="rail-foot">
+          Foundation · channels + KB · cite-or-refuse
         </p>
       </aside>
 

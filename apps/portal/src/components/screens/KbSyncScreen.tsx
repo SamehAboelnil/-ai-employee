@@ -248,20 +248,22 @@ export function KbSyncScreen({ highlightDraftId, onSynced }: Props) {
 
   return (
     <section>
-      <h1 className="screen-title">KB Sync</h1>
-      <p className="screen-lede">
-        Confirm sync health and preview what citations look like in Chat.
-        Upload and URL always ship; Confluence and Google Drive work offline in
-        mock mode. Live “Save as policy” drafts need explicit approve here —
-        nothing learns from chat alone.
-      </p>
+      <div className="screen-head">
+        <h1 className="screen-title">KB Sync</h1>
+        <p className="screen-lede">
+          Confirm sync health and preview what citations look like in Chat.
+          Upload and URL always ship; Confluence and Google Drive work offline in
+          mock mode. Live “Save as policy” drafts need explicit approve here —
+          nothing learns from chat alone.
+        </p>
+      </div>
 
       {pendingDrafts.length > 0 ? (
         <div
           className="panel-block"
           style={{ maxWidth: 640, marginBottom: "1rem" }}
         >
-          <div style={{ fontWeight: 650, marginBottom: "0.35rem" }}>
+          <div style={{ fontWeight: 700, marginBottom: "0.35rem" }}>
             Policy drafts
           </div>
           <p className="quiet" style={{ marginTop: 0 }}>
@@ -276,15 +278,8 @@ export function KbSyncScreen({ highlightDraftId, onSynced }: Props) {
                 <li
                   key={d.id}
                   id={`policy-draft-${d.id}`}
-                  style={{
-                    borderTop: "1px solid var(--border, #ddd)",
-                    padding: "0.75rem 0",
-                    background: highlighted
-                      ? "color-mix(in srgb, var(--accent) 12%, transparent)"
-                      : undefined,
-                    borderRadius: highlighted ? 8 : undefined,
-                    paddingInline: highlighted ? "0.65rem" : undefined,
-                  }}
+                  className="policy-draft-item"
+                  data-highlight={highlighted ? "true" : undefined}
                 >
                   <div className="quiet" style={{ marginBottom: "0.5rem" }}>
                     {d.status} · from case {d.caseId.slice(0, 8)}… ·{" "}
@@ -396,7 +391,11 @@ export function KbSyncScreen({ highlightDraftId, onSynced }: Props) {
         >
           Sync: {healthy ? "Healthy" : primary?.status ?? "…"}
         </div>
-        <span className="quiet">
+        <span
+          className="status-dot"
+          data-tone={healthy ? "ok" : "danger"}
+          data-pulse={healthy ? "true" : undefined}
+        >
           Last sync {formatAedt(primary?.syncedAt)} (Australia/Sydney)
         </span>
       </div>

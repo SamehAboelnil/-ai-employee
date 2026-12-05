@@ -156,26 +156,21 @@ export function HireScreen({ onSaved }: Props) {
 
   return (
     <section>
-      <h1 className="screen-title">Hire / Connect</h1>
-      <p className="screen-lede">
-        Name the employee, pick a role pack, connect channels and knowledge —
-        then Save & sync.
-      </p>
+      <div className="screen-head">
+        <h1 className="screen-title">Hire / Connect</h1>
+        <p className="screen-lede">
+          Name the employee, pick a role pack, connect channels and knowledge —
+          then Save & sync.
+        </p>
+      </div>
 
-      <div className="panel-block" style={{ maxWidth: 560 }}>
-        <div
-          style={{
-            display: "flex",
-            gap: "0.85rem",
-            alignItems: "center",
-            marginBottom: "1.1rem",
-          }}
-        >
+      <div className="hire-form">
+        <div className="hire-identity">
           <div className="avatar" aria-hidden>
             {(name || "A").slice(0, 1).toUpperCase()}
           </div>
           <div>
-            <div style={{ fontWeight: 650 }}>Northside Help Desk</div>
+            <div style={{ fontWeight: 700 }}>Northside Help Desk</div>
             <div className="quiet">{hireSubtitle}</div>
           </div>
         </div>
@@ -245,9 +240,7 @@ export function HireScreen({ onSaved }: Props) {
         </div>
 
         <div style={{ margin: "0.5rem 0 1rem" }}>
-          <div className="quiet" style={{ marginBottom: "0.35rem" }}>
-            Channels
-          </div>
+          <div className="section-label">Channels</div>
           {(
             [
               ["portal", "Portal chat"],
@@ -318,9 +311,7 @@ export function HireScreen({ onSaved }: Props) {
         </div>
 
         <div style={{ margin: "0.5rem 0 1rem" }}>
-          <div className="quiet" style={{ marginBottom: "0.35rem" }}>
-            Knowledge
-          </div>
+          <div className="section-label">Knowledge</div>
           <div className="connect-row">
             <span>Fixture handbook</span>
             <span className="quiet">handbook-v2.pdf</span>
