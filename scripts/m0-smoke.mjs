@@ -1004,6 +1004,77 @@ async function runChecks() {
     }
   }
 
+  // 8b) Office workflows — list/templates + demo keyword match
+  const wfCustomer = await fetch(`${BASE}/v1/offices/${OFFICE}/workflows`, {
+    headers: roleHeaders("customer"),
+  });
+  if (wfCustomer.status !== 403) {
+    fail("workflows list expected 403 for customer", await wfCustomer.text());
+  } else {
+    console.log("OK customer workflows forbidden");
+  }
+
+  const wfList = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/workflows`, {
+      headers: roleHeaders("office_admin"),
+    }),
+  );
+  if (!Array.isArray(wfList.workflows) || wfList.workflows.length < 1) {
+    fail("expected seeded office workflows", wfList);
+  }
+  const demoWf = wfList.workflows.find(
+    (w) => w.templateKey === "foundation.workflow_demo_ping",
+  );
+  if (!demoWf?.enabled) {
+    fail("expected enabled demo workflow seed", wfList);
+  }
+
+  const wfTemplates = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/workflows/templates`, {
+      headers: roleHeaders("office_admin"),
+    }),
+  );
+  if (
+    !Array.isArray(wfTemplates.templates) ||
+    wfTemplates.templates.length < 3 ||
+    !wfTemplates.templates.some((t) => String(t.source).startsWith("foundation"))
+  ) {
+    fail("expected workflow templates catalog", wfTemplates);
+  } else {
+    console.log(
+      `OK workflows list=${wfList.workflows.length} templates=${wfTemplates.templates.length}`,
+    );
+  }
+
+  const wfChat = await json(
+    await fetch(`${BASE}/v1/offices/${OFFICE}/chat`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...roleHeaders("customer"),
+      },
+      body: JSON.stringify({
+        message: "Please run workflow-demo-ping for the office playbook",
+        customerRef: "maya-workflow-demo",
+      }),
+    }),
+  );
+  if (!wfChat.caseId || !String(wfChat.reply || "").toLowerCase().includes("workflow")) {
+    fail("workflow-demo-ping chat should match demo playbook", wfChat);
+  }
+  const wfAudit = await json(
+    await fetch(
+      `${BASE}/v1/offices/${OFFICE}/cases/${wfChat.caseId}/audit`,
+      { headers: roleHeaders("office_admin") },
+    ),
+  );
+  const matched = (wfAudit.events || []).some((e) => e.type === "workflow.matched");
+  if (!matched) {
+    fail("expected workflow.matched audit after demo ping", wfAudit);
+  } else {
+    console.log("OK workflow demo ping matched + audited");
+  }
+
   // 9) Office metrics rollup (cite/refuse/escalate/HITL + open count)
   const metricsCustomer = await fetch(`${BASE}/v1/offices/${OFFICE}/metrics`, {
     headers: roleHeaders("customer"),

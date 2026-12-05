@@ -14,7 +14,7 @@ type ChecklistId =
   | "coach"
   | "approve";
 
-type Screen = "hire" | "kb" | "chat" | "live" | "audit";
+type Screen = "hire" | "kb" | "workflows" | "chat" | "live" | "audit";
 
 type Props = {
   employee: Employee | null;

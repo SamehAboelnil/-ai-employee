@@ -682,6 +682,146 @@ export async function approvePolicyDraft(
   );
 }
 
+/** Office-bound configurable workflow (Admin playbooks). */
+export type OfficeWorkflow = {
+  id: string;
+  officeId: string;
+  name: string;
+  description?: string;
+  enabled: boolean;
+  trigger: {
+    kind: "intent_keyword" | "case_channel" | "empty_retrieve" | "after_hours";
+    keywords?: string[];
+    channels?: string[];
+    timezone?: string;
+    startHour?: number;
+    endHour?: number;
+  };
+  steps: {
+    id: string;
+    type: string;
+    body?: string;
+    tool?: string;
+    reason?: string;
+    waitMinutes?: number;
+    spendCapAud?: number;
+    channelHint?: string;
+  }[];
+  guardrails?: {
+    spendCapAud?: number;
+    timezone?: string;
+    startHour?: number;
+    endHour?: number;
+  };
+  bindToPackId?: string | null;
+  templateKey?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WorkflowTemplate = {
+  key: string;
+  name: string;
+  description: string;
+  source: string;
+  bindToPackId?: string | null;
+  trigger: OfficeWorkflow["trigger"];
+  steps: OfficeWorkflow["steps"];
+  enabledByDefault?: boolean;
+};
+
+export async function listWorkflows(): Promise<{ workflows: OfficeWorkflow[] }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/workflows`,
+      withAuth(),
+    ),
+  );
+}
+
+export async function listWorkflowTemplates(): Promise<{
+  templates: WorkflowTemplate[];
+}> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/workflows/templates`,
+      withAuth(),
+    ),
+  );
+}
+
+export async function createWorkflowFromTemplate(args: {
+  templateKey: string;
+  enabled?: boolean;
+  name?: string;
+}): Promise<{ ok: boolean; workflow: OfficeWorkflow }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/workflows`,
+      withAuth({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(args),
+      }),
+    ),
+  );
+}
+
+export async function updateWorkflow(
+  workflowId: string,
+  patch: {
+    name?: string;
+    description?: string | null;
+    enabled?: boolean;
+    trigger?: OfficeWorkflow["trigger"];
+    steps?: OfficeWorkflow["steps"];
+  },
+): Promise<{ ok: boolean; workflow: OfficeWorkflow }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/workflows/${workflowId}`,
+      withAuth({
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      }),
+    ),
+  );
+}
+
+export async function enableWorkflow(
+  workflowId: string,
+): Promise<{ ok: boolean; workflow: OfficeWorkflow }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/workflows/${workflowId}/enable`,
+      withAuth({ method: "POST" }),
+    ),
+  );
+}
+
+export async function disableWorkflow(
+  workflowId: string,
+): Promise<{ ok: boolean; workflow: OfficeWorkflow }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/workflows/${workflowId}/disable`,
+      withAuth({ method: "POST" }),
+    ),
+  );
+}
+
+export async function deleteWorkflow(
+  workflowId: string,
+): Promise<{ ok: boolean }> {
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/workflows/${workflowId}`,
+      withAuth({ method: "DELETE" }),
+    ),
+  );
+}
+
 /** Format ISO timestamp in Australia/Sydney (AEDT/AEST). */
 export function formatAedt(iso?: string | null): string {
   if (!iso) return "—";

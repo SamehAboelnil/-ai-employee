@@ -9,6 +9,7 @@ import {
   timestamp,
   jsonb,
   integer,
+  boolean,
   uniqueIndex,
   index,
   customType,
@@ -327,4 +328,36 @@ export const costMeters = pgTable(
     messages: integer("messages").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.officeId, t.day] })],
+);
+
+/**
+ * Office-bound configurable workflows (named playbooks).
+ * Memory RuntimeStore keeps an in-process Map; Postgres uses this table.
+ */
+export const officeWorkflows = pgTable(
+  "office_workflows",
+  {
+    id: uuid("id").primaryKey(),
+    officeId: uuid("office_id")
+      .notNull()
+      .references(() => offices.id),
+    name: text("name").notNull(),
+    description: text("description"),
+    enabled: boolean("enabled").notNull().default(false),
+    triggerJson: jsonb("trigger_json").notNull(),
+    stepsJson: jsonb("steps_json").notNull(),
+    guardrailsJson: jsonb("guardrails_json"),
+    bindToPackId: text("bind_to_pack_id"),
+    templateKey: text("template_key"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("office_workflows_office_idx").on(t.officeId),
+    index("office_workflows_office_enabled_idx").on(t.officeId, t.enabled),
+  ],
 );

@@ -14,11 +14,24 @@ import {
   knowledgeDocuments,
   knowledgeSources,
   messages,
+  officeWorkflows,
   offices,
   policyDrafts,
   type Db,
 } from "@ai-employee/foundation-db";
-import type { PolicyDraft } from "@ai-employee/foundation-contracts";
+import type {
+  CreateOfficeWorkflow,
+  OfficeWorkflow,
+  PolicyDraft,
+  UpdateOfficeWorkflow,
+  WorkflowStep,
+} from "@ai-employee/foundation-contracts";
+import {
+  OfficeWorkflowSchema,
+  WorkflowGuardrailsSchema,
+  WorkflowStepSchema,
+  WorkflowTriggerSchema,
+} from "@ai-employee/foundation-contracts";
 import type {
   CaseRow,
   DemoOffice,
@@ -34,6 +47,14 @@ import {
   defaultKb,
   demoIdsFromEnv,
 } from "./store-types.js";
+import { demoWorkflowCreates, materializeWorkflow } from "./workflow-seed.js";
+
+function parseWorkflowSteps(value: unknown): WorkflowStep[] {
+  if (!Array.isArray(value)) {
+    throw new Error("office_workflow_steps_invalid");
+  }
+  return value.map((step) => WorkflowStepSchema.parse(step));
+}
 
 type OfficePolicyJson = {
   emptyRetrievePolicy?: EmptyRetrievePolicy;
@@ -133,6 +154,32 @@ export class PostgresRuntimeStore implements RuntimeStore {
       jobScopeText: this.employee.jobScope,
     });
     await this.reloadEmployee();
+    await this.ensureDemoWorkflows(this.demo.officeId);
+  }
+
+  private mapWorkflow(
+    row: typeof officeWorkflows.$inferSelect,
+  ): OfficeWorkflow {
+    const trigger = WorkflowTriggerSchema.parse(row.triggerJson);
+    const steps = parseWorkflowSteps(row.stepsJson);
+    const guardrails =
+      row.guardrailsJson == null
+        ? undefined
+        : WorkflowGuardrailsSchema.parse(row.guardrailsJson);
+    return OfficeWorkflowSchema.parse({
+      id: row.id,
+      officeId: row.officeId,
+      name: row.name,
+      description: row.description ?? undefined,
+      enabled: row.enabled,
+      trigger,
+      steps,
+      guardrails,
+      bindToPackId: row.bindToPackId ?? null,
+      templateKey: row.templateKey ?? undefined,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    });
   }
 
   private async reloadEmployee(): Promise<void> {
@@ -508,6 +555,10 @@ export class PostgresRuntimeStore implements RuntimeStore {
     }
 
     await this.db
+      .delete(officeWorkflows)
+      .where(eq(officeWorkflows.officeId, officeId));
+
+    await this.db
       .delete(internalTasks)
       .where(eq(internalTasks.officeId, officeId));
 
@@ -828,5 +879,123 @@ export class PostgresRuntimeStore implements RuntimeStore {
       );
 
     return this.getPolicyDraft(officeId, draftId);
+  }
+
+  async listWorkflows(officeId: string): Promise<OfficeWorkflow[]> {
+    const rows = await this.db
+      .select()
+      .from(officeWorkflows)
+      .where(eq(officeWorkflows.officeId, officeId))
+      .orderBy(asc(officeWorkflows.name));
+    return rows.map((r) => this.mapWorkflow(r));
+  }
+
+  async getWorkflow(
+    officeId: string,
+    workflowId: string,
+  ): Promise<OfficeWorkflow | null> {
+    const [row] = await this.db
+      .select()
+      .from(officeWorkflows)
+      .where(
+        and(
+          eq(officeWorkflows.id, workflowId),
+          eq(officeWorkflows.officeId, officeId),
+        ),
+      )
+      .limit(1);
+    return row ? this.mapWorkflow(row) : null;
+  }
+
+  async createWorkflow(
+    officeId: string,
+    input: CreateOfficeWorkflow,
+  ): Promise<OfficeWorkflow> {
+    const row = materializeWorkflow(officeId, input);
+    await this.db.insert(officeWorkflows).values({
+      id: row.id,
+      officeId: row.officeId,
+      name: row.name,
+      description: row.description ?? null,
+      enabled: row.enabled,
+      triggerJson: row.trigger,
+      stepsJson: row.steps,
+      guardrailsJson: row.guardrails ?? null,
+      bindToPackId: row.bindToPackId ?? null,
+      templateKey: row.templateKey ?? null,
+      createdAt: new Date(row.createdAt),
+      updatedAt: new Date(row.updatedAt),
+    });
+    return row;
+  }
+
+  async updateWorkflow(
+    officeId: string,
+    workflowId: string,
+    patch: UpdateOfficeWorkflow,
+  ): Promise<OfficeWorkflow | null> {
+    const existing = await this.getWorkflow(officeId, workflowId);
+    if (!existing) return null;
+    const next: OfficeWorkflow = {
+      ...existing,
+      name: patch.name ?? existing.name,
+      description:
+        patch.description === null
+          ? undefined
+          : (patch.description ?? existing.description),
+      enabled: patch.enabled ?? existing.enabled,
+      trigger: patch.trigger ?? existing.trigger,
+      steps: patch.steps ?? existing.steps,
+      guardrails:
+        patch.guardrails === null
+          ? undefined
+          : (patch.guardrails ?? existing.guardrails),
+      bindToPackId:
+        patch.bindToPackId !== undefined
+          ? patch.bindToPackId
+          : existing.bindToPackId,
+      updatedAt: new Date().toISOString(),
+    };
+    await this.db
+      .update(officeWorkflows)
+      .set({
+        name: next.name,
+        description: next.description ?? null,
+        enabled: next.enabled,
+        triggerJson: next.trigger,
+        stepsJson: next.steps,
+        guardrailsJson: next.guardrails ?? null,
+        bindToPackId: next.bindToPackId ?? null,
+        updatedAt: new Date(next.updatedAt),
+      })
+      .where(
+        and(
+          eq(officeWorkflows.id, workflowId),
+          eq(officeWorkflows.officeId, officeId),
+        ),
+      );
+    return next;
+  }
+
+  async deleteWorkflow(officeId: string, workflowId: string): Promise<boolean> {
+    const existing = await this.getWorkflow(officeId, workflowId);
+    if (!existing) return false;
+    await this.db
+      .delete(officeWorkflows)
+      .where(
+        and(
+          eq(officeWorkflows.id, workflowId),
+          eq(officeWorkflows.officeId, officeId),
+        ),
+      );
+    return true;
+  }
+
+  async ensureDemoWorkflows(officeId: string): Promise<void> {
+    const existing = await this.listWorkflows(officeId);
+    if (existing.length > 0) return;
+    for (const create of demoWorkflowCreates()) {
+      await this.createWorkflow(officeId, create);
+    }
   }
 }

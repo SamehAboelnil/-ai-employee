@@ -14,3 +14,4 @@ export * from "./chat.js";
 export * from "./auth.js";
 export * from "./outbox.js";
 export * from "./policy-draft.js";
+export * from "./workflow.js";

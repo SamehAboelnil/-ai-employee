@@ -3,6 +3,7 @@ export {
   createPropertyOfficePackRegistration,
   registerPropertyOfficePack,
 } from "./registration.js";
+export { listPropertyOfficeWorkflowTemplates } from "./workflow-templates.js";
 export type { PmsConnector } from "./pms/connector.js";
 export type {
   CreatePmsEnquiryInput,
