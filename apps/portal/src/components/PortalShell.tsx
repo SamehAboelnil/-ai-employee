@@ -326,9 +326,7 @@ export function PortalShell() {
           ))}
         </nav>
 
-        <p className="rail-foot">
-          Foundation · channels + KB · cite-or-refuse
-        </p>
+        <p className="rail-foot">Foundation · channels + KB</p>
       </aside>
 
       <div className="main">
