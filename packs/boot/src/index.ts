@@ -23,6 +23,8 @@ export {
   type FoundationHitlBridge,
 } from "@ai-employee/pack-property-office";
 
+export { listWorkflowTemplates } from "./workflow-templates.js";
+
 /**
  * Register enabled vertical packs into the Foundation registry.
  * Apps import this package (not individual verticals) so foundation paths

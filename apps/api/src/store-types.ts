@@ -1,5 +1,10 @@
 import type { CaseState } from "@ai-employee/foundation-agent";
-import type { PolicyDraft } from "@ai-employee/foundation-contracts";
+import type {
+  CreateOfficeWorkflow,
+  OfficeWorkflow,
+  PolicyDraft,
+  UpdateOfficeWorkflow,
+} from "@ai-employee/foundation-contracts";
 
 export type MessageRow = {
   id: string;
@@ -193,6 +198,25 @@ export interface RuntimeStore {
       >
     >,
   ): Promise<PolicyDraft | null>;
+
+  /** Office-bound configurable workflows (Admin playbooks). */
+  listWorkflows(officeId: string): Promise<OfficeWorkflow[]>;
+  getWorkflow(
+    officeId: string,
+    workflowId: string,
+  ): Promise<OfficeWorkflow | null>;
+  createWorkflow(
+    officeId: string,
+    input: CreateOfficeWorkflow,
+  ): Promise<OfficeWorkflow>;
+  updateWorkflow(
+    officeId: string,
+    workflowId: string,
+    patch: UpdateOfficeWorkflow,
+  ): Promise<OfficeWorkflow | null>;
+  deleteWorkflow(officeId: string, workflowId: string): Promise<boolean>;
+  /** Seed demo templates once per office when empty (idempotent). */
+  ensureDemoWorkflows?(officeId: string): Promise<void>;
 }
 
 export function demoIdsFromEnv(env: NodeJS.ProcessEnv = process.env): DemoOffice {

@@ -29,12 +29,14 @@ import { ChatScreen } from "@/components/screens/ChatScreen";
 import { HireScreen } from "@/components/screens/HireScreen";
 import { KbSyncScreen } from "@/components/screens/KbSyncScreen";
 import { LiveScreen } from "@/components/screens/LiveScreen";
+import { WorkflowsScreen } from "@/components/screens/WorkflowsScreen";
 
-type Screen = "hire" | "kb" | "chat" | "live" | "audit";
+type Screen = "hire" | "kb" | "workflows" | "chat" | "live" | "audit";
 
 const RAIL: { id: Screen; label: string }[] = [
   { id: "hire", label: "Hire / Connect" },
   { id: "kb", label: "KB Sync" },
+  { id: "workflows", label: "Workflows" },
   { id: "chat", label: "Chat" },
   { id: "live", label: "Live" },
   { id: "audit", label: "Audit" },
@@ -438,6 +440,7 @@ export function PortalShell() {
               }}
             />
           ) : null}
+          {screen === "workflows" && canOps ? <WorkflowsScreen /> : null}
           {screen === "chat" ? (
             <ChatScreen
               employeeName={employee?.name ?? "Alex"}

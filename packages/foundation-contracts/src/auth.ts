@@ -17,6 +17,8 @@ export const PermissionSchema = z.enum([
   "channel.connect",
   "knowledge.read",
   "knowledge.write",
+  "workflow.read",
+  "workflow.write",
   "case.read",
   "case.activity",
   "case.audit",
@@ -35,6 +37,8 @@ const ALL_OFFICE: Permission[] = [
   "channel.connect",
   "knowledge.read",
   "knowledge.write",
+  "workflow.read",
+  "workflow.write",
   "case.read",
   "case.activity",
   "case.audit",
@@ -83,11 +87,11 @@ export function filterAuditEvents<T extends { type: string }>(
 /** Screens visible for each role (portal rail). */
 export const ROLE_SCREENS: Record<
   PortalRole,
-  readonly ("hire" | "kb" | "chat" | "live" | "audit")[]
+  readonly ("hire" | "kb" | "workflows" | "chat" | "live" | "audit")[]
 > = {
   customer: ["chat"],
-  office_admin: ["hire", "kb", "chat", "live", "audit"],
-  ops: ["hire", "kb", "chat", "live", "audit"],
+  office_admin: ["hire", "kb", "workflows", "chat", "live", "audit"],
+  ops: ["hire", "kb", "workflows", "chat", "live", "audit"],
 };
 
 export function roleLabel(role: PortalRole): string {

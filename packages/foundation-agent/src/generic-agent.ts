@@ -3,6 +3,7 @@ import type {
   AgentBudget,
   Citation,
   EscalationReason,
+  OfficeWorkflow,
   PackToolSpec,
   TurnInput,
   TurnResult,
@@ -22,6 +23,10 @@ import {
 } from "@ai-employee/foundation-trust";
 import { BudgetTracker, DEFAULT_BUDGETS } from "./budgets.js";
 import { ToolBus, type ToolHandler } from "./toolbus.js";
+import {
+  runOfficeWorkflow,
+  selectMatchingWorkflow,
+} from "./workflow-runtime.js";
 
 export type CaseState = {
   id: string;
@@ -140,6 +145,17 @@ export type GenericAgentDeps = {
     customerRef?: string;
     availableTools: string[];
   }) => Promise<PackToolRoute | null | undefined>;
+  /**
+   * Office-bound configurable workflows (Admin CRUD). When set, GenericAgent
+   * matches pre_retrieve / empty_retrieve playbooks before default paths.
+   */
+  listOfficeWorkflows?: (
+    officeId: string,
+  ) => Promise<OfficeWorkflow[]> | OfficeWorkflow[];
+  /** Display name for {{employee}} in workflow message templates. */
+  resolveEmployeeName?: (
+    officeId: string,
+  ) => Promise<string | undefined> | string | undefined;
 };
 
 const DISCLOSURE =
@@ -147,9 +163,10 @@ const DISCLOSURE =
 
 /**
  * Thin GenericAgent — not LangChain.
- * Loop: HITL check → bind pack tools → optional pack route/invoke
- * (Bedrock native tool_use when `llm.supportsNativeTools`, else host routePackTool) →
- * search_kb → cite-or-refuse (or pack-handled reply) → draft → send.
+ * Loop: HITL check → bind pack tools → optional office workflow (pre_retrieve) →
+ * optional pack route/invoke (Bedrock native tool_use when `llm.supportsNativeTools`,
+ * else host routePackTool) → search_kb → empty_retrieve workflow or cite-or-refuse
+ * (or pack-handled reply) → draft → send.
  * Budgets enforced; ToolBus is the only tool surface (5 foundation + optional pack).
  */
 export class GenericAgent {
@@ -407,6 +424,24 @@ export class GenericAgent {
       });
     }
 
+    // Office workflows (pre_retrieve): keyword / channel / after-hours playbooks.
+    const preWorkflow = await this.maybeRunOfficeWorkflow({
+      input,
+      turnId,
+      tracker,
+      caseRow,
+      query,
+      phase: "pre_retrieve",
+      packId: bound.packId,
+      needsDisclosure,
+    });
+    if (preWorkflow?.terminal) {
+      return {
+        ...preWorkflow.terminal,
+        packToolsInvoked: preWorkflow.packToolsInvoked,
+      };
+    }
+
     // Mid-turn pack tool routing (host-supplied; mock/CI path).
     const packInvocation = await this.maybeInvokeRoutedPackTool({
       input,
@@ -417,7 +452,12 @@ export class GenericAgent {
       inbound,
       bound,
     });
-    const packToolsInvoked = packInvocation ? [packInvocation.tool] : undefined;
+    const packToolsInvoked = [
+      ...(preWorkflow?.packToolsInvoked ?? []),
+      ...(packInvocation ? [packInvocation.tool] : []),
+    ];
+    const packToolsInvokedOrUndef =
+      packToolsInvoked.length > 0 ? packToolsInvoked : undefined;
 
     // Mandatory search_kb before grounded answer
     await this.deps.activity.emit({
@@ -434,7 +474,7 @@ export class GenericAgent {
         turnId,
         outcome: "error",
         reason: "budget_exceeded",
-        packToolsInvoked,
+        packToolsInvoked: packToolsInvokedOrUndef,
       };
     }
 
@@ -453,7 +493,7 @@ export class GenericAgent {
           err instanceof Error && err.message.includes("Budget")
             ? "budget_exceeded"
             : "search_kb_failed",
-        packToolsInvoked,
+        packToolsInvoked: packToolsInvokedOrUndef,
       };
     }
 
@@ -483,8 +523,27 @@ export class GenericAgent {
       }
     }
 
-    // Empty hits: pack-handled reply, else refuse/escalate
+    // Empty hits: office empty_retrieve workflow, pack-handled reply, else refuse/escalate
     if (citations.length === 0) {
+      const emptyWorkflow = await this.maybeRunOfficeWorkflow({
+        input,
+        turnId,
+        tracker,
+        caseRow,
+        query,
+        phase: "empty_retrieve",
+        packId: bound.packId,
+        needsDisclosure,
+      });
+      if (emptyWorkflow?.terminal) {
+        return {
+          ...emptyWorkflow.terminal,
+          packToolsInvoked: [
+            ...(packToolsInvokedOrUndef ?? []),
+            ...(emptyWorkflow.packToolsInvoked ?? []),
+          ],
+        };
+      }
       if (packInvocation) {
         return this.packHandledTurn({
           input,
@@ -525,7 +584,7 @@ export class GenericAgent {
         turnId,
         outcome: "error",
         reason: "budget_exceeded",
-        packToolsInvoked,
+        packToolsInvoked: packToolsInvokedOrUndef,
       };
     }
 
@@ -588,7 +647,7 @@ export class GenericAgent {
         turnId,
         outcome: "error",
         reason: "budget_exceeded",
-        packToolsInvoked,
+        packToolsInvoked: packToolsInvokedOrUndef,
       };
     }
 
@@ -635,8 +694,71 @@ export class GenericAgent {
       outcome: "grounded",
       replyBody: body,
       citationIds: citations.map((c) => c.chunkId),
-      packToolsInvoked,
+      packToolsInvoked: packToolsInvokedOrUndef,
     };
+  }
+
+  private async maybeRunOfficeWorkflow(args: {
+    input: TurnInput;
+    turnId: string;
+    tracker: BudgetTracker;
+    caseRow: CaseState;
+    query: string;
+    phase: "pre_retrieve" | "empty_retrieve";
+    packId: string | null;
+    needsDisclosure: boolean;
+  }) {
+    if (!this.deps.listOfficeWorkflows) return null;
+    let workflows: OfficeWorkflow[];
+    try {
+      workflows = await this.deps.listOfficeWorkflows(args.input.officeId);
+    } catch {
+      return null;
+    }
+    const matched = selectMatchingWorkflow(
+      workflows,
+      {
+        officeId: args.input.officeId,
+        caseId: args.input.caseId,
+        channel: args.caseRow.channel,
+        query: args.query,
+        packId: args.packId,
+      },
+      args.phase,
+    );
+    if (!matched) return null;
+
+    let employeeName: string | undefined;
+    try {
+      employeeName = this.deps.resolveEmployeeName
+        ? await this.deps.resolveEmployeeName(args.input.officeId)
+        : undefined;
+    } catch {
+      employeeName = undefined;
+    }
+
+    return runOfficeWorkflow({
+      workflow: matched,
+      ctx: {
+        officeId: args.input.officeId,
+        caseId: args.input.caseId,
+        channel: args.caseRow.channel,
+        query: args.query,
+        packId: args.packId,
+      },
+      turnId: args.turnId,
+      needsDisclosure: args.needsDisclosure,
+      disclosurePrefix: DISCLOSURE,
+      deps: {
+        toolBus: this.toolBus,
+        audit: this.deps.audit,
+        activity: this.deps.activity,
+        budgets: args.tracker,
+        openHitlPause: this.deps.openHitlPause,
+        softEscalateOpensHitl: this.deps.softEscalateOpensHitl,
+        employeeName,
+      },
+    });
   }
 
   /**

@@ -14,7 +14,7 @@ export const PORTAL_ROLES: { id: PortalRole; label: string }[] = [
 
 export const ROLE_LANDING: Record<
   PortalRole,
-  "hire" | "kb" | "chat" | "live" | "audit"
+  "hire" | "kb" | "workflows" | "chat" | "live" | "audit"
 > = {
   customer: "chat",
   office_admin: "hire",
@@ -23,11 +23,11 @@ export const ROLE_LANDING: Record<
 
 export const ROLE_SCREENS: Record<
   PortalRole,
-  readonly ("hire" | "kb" | "chat" | "live" | "audit")[]
+  readonly ("hire" | "kb" | "workflows" | "chat" | "live" | "audit")[]
 > = {
   customer: ["chat"],
-  office_admin: ["hire", "kb", "chat", "live", "audit"],
-  ops: ["hire", "kb", "chat", "live", "audit"],
+  office_admin: ["hire", "kb", "workflows", "chat", "live", "audit"],
+  ops: ["hire", "kb", "workflows", "chat", "live", "audit"],
 };
 
 const STORAGE_KEY = "ai-employee.portal.role";

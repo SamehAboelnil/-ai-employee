@@ -135,6 +135,8 @@ function buildAgent(): GenericAgent {
       });
     },
     resolveEmployeePackId: async () => store.employee.packId,
+    resolveEmployeeName: async () => store.employee.name,
+    listOfficeWorkflows: async (officeId) => store.listWorkflows(officeId),
     // Always inject Foundation HITL sinks + rely on GenericAgent foundationTools
     // (live send_channel) when a hired packId is bound — no optional stubs.
     loadPackToolHandlers: async (args) =>

@@ -31,6 +31,16 @@ export const AuditEventTypeSchema = z.enum([
   "kb.draft.rejected",
   /** Ops offboard stub cleared office runtime data (TrustPlane). */
   "office.offboarded",
+  /** Office workflow playbook matched / stepped / finished (AE-69). */
+  "workflow.matched",
+  "workflow.step",
+  "workflow.completed",
+  "workflow.skipped",
+  "workflow.created",
+  "workflow.updated",
+  "workflow.enabled",
+  "workflow.disabled",
+  "workflow.deleted",
   "auth.impersonation",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventTypeSchema>;

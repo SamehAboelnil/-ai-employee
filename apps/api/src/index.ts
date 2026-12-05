@@ -9,6 +9,7 @@ import { officeRoutes } from "./routes/office.js";
 import { packRoutes } from "./routes/packs.js";
 import { policyDraftRoutes } from "./routes/policy-drafts.js";
 import { webhookRoutes } from "./routes/webhooks.js";
+import { workflowRoutes } from "./routes/workflows.js";
 import { store } from "./store.js";
 
 const port = Number(process.env.API_PORT ?? process.env.PORT ?? 3001);
@@ -62,6 +63,7 @@ async function main() {
   await app.register(webhookRoutes);
   await app.register(knowledgeRoutes);
   await app.register(policyDraftRoutes);
+  await app.register(workflowRoutes);
 
   await app.listen({ port, host });
   app.log.info(

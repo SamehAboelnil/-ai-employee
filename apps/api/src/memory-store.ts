@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { PolicyDraft } from "@ai-employee/foundation-contracts";
+import type {
+  CreateOfficeWorkflow,
+  OfficeWorkflow,
+  PolicyDraft,
+  UpdateOfficeWorkflow,
+} from "@ai-employee/foundation-contracts";
 import type {
   CaseRow,
   DemoOffice,
@@ -14,6 +19,7 @@ import {
   defaultKb,
   demoIdsFromEnv,
 } from "./store-types.js";
+import { demoWorkflowCreates, materializeWorkflow } from "./workflow-seed.js";
 
 /** In-memory runtime when DATABASE_URL is unset (CI / no Compose). */
 export class MemoryRuntimeStore implements RuntimeStore {
@@ -23,6 +29,7 @@ export class MemoryRuntimeStore implements RuntimeStore {
   messages: MessageRow[] = [];
   internalTasks: InternalTaskRow[] = [];
   policyDrafts = new Map<string, PolicyDraft>();
+  workflows = new Map<string, OfficeWorkflow>();
   /** Dedupe: officeId|provider|providerMessageId */
   seenProviderMessages = new Set<string>();
   employee: EmployeeConfig;
@@ -35,7 +42,7 @@ export class MemoryRuntimeStore implements RuntimeStore {
   }
 
   async ready(): Promise<void> {
-    // no-op
+    await this.ensureDemoWorkflows(this.demo.officeId);
   }
 
   async getOrCreateCase(args: {
@@ -194,6 +201,9 @@ export class MemoryRuntimeStore implements RuntimeStore {
       .filter((d) => d.officeId === officeId)
       .map((d) => d.id);
     for (const id of draftIds) this.policyDrafts.delete(id);
+    for (const [id, wf] of this.workflows) {
+      if (wf.officeId === officeId) this.workflows.delete(id);
+    }
     this.internalTasks = this.internalTasks.filter(
       (t) => t.officeId !== officeId,
     );
@@ -320,5 +330,75 @@ export class MemoryRuntimeStore implements RuntimeStore {
     const next = { ...row, ...patch };
     this.policyDrafts.set(draftId, next);
     return next;
+  }
+
+  async listWorkflows(officeId: string): Promise<OfficeWorkflow[]> {
+    return [...this.workflows.values()]
+      .filter((w) => w.officeId === officeId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async getWorkflow(
+    officeId: string,
+    workflowId: string,
+  ): Promise<OfficeWorkflow | null> {
+    const row = this.workflows.get(workflowId);
+    if (!row || row.officeId !== officeId) return null;
+    return row;
+  }
+
+  async createWorkflow(
+    officeId: string,
+    input: CreateOfficeWorkflow,
+  ): Promise<OfficeWorkflow> {
+    const row = materializeWorkflow(officeId, input);
+    this.workflows.set(row.id, row);
+    return row;
+  }
+
+  async updateWorkflow(
+    officeId: string,
+    workflowId: string,
+    patch: UpdateOfficeWorkflow,
+  ): Promise<OfficeWorkflow | null> {
+    const row = await this.getWorkflow(officeId, workflowId);
+    if (!row) return null;
+    const next: OfficeWorkflow = {
+      ...row,
+      name: patch.name ?? row.name,
+      description:
+        patch.description === null
+          ? undefined
+          : (patch.description ?? row.description),
+      enabled: patch.enabled ?? row.enabled,
+      trigger: patch.trigger ?? row.trigger,
+      steps: patch.steps ?? row.steps,
+      guardrails:
+        patch.guardrails === null
+          ? undefined
+          : (patch.guardrails ?? row.guardrails),
+      bindToPackId:
+        patch.bindToPackId !== undefined
+          ? patch.bindToPackId
+          : row.bindToPackId,
+      updatedAt: new Date().toISOString(),
+    };
+    this.workflows.set(workflowId, next);
+    return next;
+  }
+
+  async deleteWorkflow(officeId: string, workflowId: string): Promise<boolean> {
+    const row = await this.getWorkflow(officeId, workflowId);
+    if (!row) return false;
+    this.workflows.delete(workflowId);
+    return true;
+  }
+
+  async ensureDemoWorkflows(officeId: string): Promise<void> {
+    const existing = await this.listWorkflows(officeId);
+    if (existing.length > 0) return;
+    for (const create of demoWorkflowCreates()) {
+      await this.createWorkflow(officeId, create);
+    }
   }
 }
