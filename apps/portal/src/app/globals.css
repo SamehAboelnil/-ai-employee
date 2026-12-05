@@ -1064,144 +1064,51 @@ code {
 }
 
 .presence-figure[data-size="panel"] .presence-stage {
-  height: 132px;
+  height: 156px;
 }
 
 .presence-stage {
   position: relative;
-  height: 112px;
+  height: 128px;
   border-radius: var(--radius-sm);
   background:
     radial-gradient(
-      ellipse 70% 60% at 50% 100%,
-      color-mix(in srgb, var(--accent) 12%, transparent),
-      transparent 70%
+      ellipse 55% 45% at 72% 18%,
+      color-mix(in srgb, #cfe0ef 70%, transparent),
+      transparent 65%
     ),
     linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--rail) 70%, #fff) 0%,
+      185deg,
+      color-mix(in srgb, var(--rail) 55%, #eef3f8) 0%,
       var(--paper-deep) 100%
     );
   border: 1px solid var(--line);
   overflow: hidden;
-  perspective: 420px;
 }
 
-.presence-desk {
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  bottom: 14%;
-  height: 18%;
-  border-radius: 4px 4px 2px 2px;
-  background: color-mix(in srgb, var(--ink) 22%, var(--line));
-  transform: rotateX(48deg);
-  transform-origin: center bottom;
-}
-
-.presence-monitor {
-  position: absolute;
-  left: 58%;
-  bottom: 32%;
-  width: 22%;
-  height: 34%;
-  border-radius: 3px 3px 1px 1px;
-  background: color-mix(in srgb, var(--ink) 55%, #4a5a70);
-  box-shadow: 0 1px 0 rgba(21, 32, 51, 0.12);
-}
-
-.presence-screen {
+.presence-canvas {
   display: block;
-  margin: 12% 10% 0;
-  height: 58%;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 35%, #c5d8e8);
+  width: 100%;
+  height: 100%;
 }
 
-.presence-person {
+.presence-badge {
   position: absolute;
-  left: 34%;
-  bottom: 28%;
-  width: 28%;
-  height: 58%;
-  transform-style: preserve-3d;
-}
-
-.presence-head {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 1.55rem;
-  height: 1.55rem;
-  margin-left: -0.775rem;
+  right: 0.45rem;
+  bottom: 0.4rem;
+  width: 1.15rem;
+  height: 1.15rem;
   border-radius: 50%;
-  background: var(--accent);
-  color: #f7fafc;
   display: grid;
   place-items: center;
-  font-size: 0.72rem;
+  font-size: 0.62rem;
   font-weight: 700;
+  color: #f7fafc;
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent-deep) 40%, transparent);
   z-index: 2;
-}
-
-.presence-initial {
-  line-height: 1;
-}
-
-.presence-torso {
-  position: absolute;
-  left: 50%;
-  top: 1.35rem;
-  width: 1.85rem;
-  height: 2.1rem;
-  margin-left: -0.925rem;
-  border-radius: 0.55rem 0.55rem 0.35rem 0.35rem;
-  background: color-mix(in srgb, var(--accent-deep) 70%, #2a3a4d);
-}
-
-.presence-arm {
-  position: absolute;
-  top: 1.7rem;
-  width: 0.38rem;
-  height: 1.55rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 45%, #5a6a7c);
-  transform-origin: top center;
-}
-
-.presence-arm-l {
-  left: 0.15rem;
-  transform: rotate(18deg);
-}
-
-.presence-arm-r {
-  right: 0.15rem;
-  transform: rotate(-28deg);
-}
-
-.presence-figure[data-state="working"] .presence-person {
-  animation: presence-work-lean 1.6s var(--ease-out) infinite alternate;
-}
-
-.presence-figure[data-state="working"] .presence-arm-r {
-  animation: presence-type 0.55s ease-in-out infinite alternate;
-}
-
-.presence-figure[data-state="working"] .presence-screen {
-  animation: presence-screen-pulse 1.4s ease-in-out infinite;
-}
-
-.presence-figure[data-state="idle"] .presence-person {
-  animation: presence-idle-breath 3.2s ease-in-out infinite;
-}
-
-.presence-figure[data-state="paused"] .presence-person {
-  filter: saturate(0.85);
   opacity: 0.92;
-}
-
-.presence-figure[data-state="paused"] .presence-screen {
-  background: color-mix(in srgb, var(--warn) 25%, #d8d0c0);
+  pointer-events: none;
 }
 
 .presence-caption {
@@ -1262,44 +1169,6 @@ code {
 
 .rail-brand[data-presence="paused"] .avatar {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 50%, transparent);
-}
-
-@keyframes presence-work-lean {
-  from {
-    transform: translateY(0) rotateX(0deg);
-  }
-  to {
-    transform: translateY(2px) rotateX(4deg) translateX(2px);
-  }
-}
-
-@keyframes presence-type {
-  from {
-    transform: rotate(-22deg) translateY(0);
-  }
-  to {
-    transform: rotate(-38deg) translateY(3px);
-  }
-}
-
-@keyframes presence-screen-pulse {
-  0%,
-  100% {
-    opacity: 0.75;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes presence-idle-breath {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-2px);
-  }
 }
 
 .workflows-layout {
@@ -1386,10 +1255,5 @@ code {
     transition-duration: 0.01ms !important;
   }
 
-  .presence-figure[data-state="working"] .presence-person,
-  .presence-figure[data-state="idle"] .presence-person,
-  .presence-figure[data-state="working"] .presence-arm-r,
-  .presence-figure[data-state="working"] .presence-screen {
-    animation: none !important;
-  }
+  /* Presence figure motion is gated in Three.js via prefers-reduced-motion. */
 }
