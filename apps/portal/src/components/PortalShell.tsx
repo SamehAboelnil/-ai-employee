@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchEmployee,
+  fetchEmployeePresence,
   fetchOfficeHealth,
   fetchOfficeMetrics,
   listPolicyDrafts,
@@ -12,6 +13,7 @@ import {
   type OfficeHealth,
   type OfficeMetrics,
   type PortalRole,
+  type PresenceState,
 } from "@/lib/api";
 import {
   loadStoredRole,
@@ -55,6 +57,13 @@ function statusLabel(status: Employee["status"] | undefined) {
   return "On duty";
 }
 
+function presenceLabel(state: PresenceState | null | undefined) {
+  if (state === "working") return "Working";
+  if (state === "paused") return "Paused";
+  if (state === "idle") return "Idle";
+  return null;
+}
+
 function pct(rate: number | null | undefined): string {
   if (rate == null) return "—";
   return `${Math.round(rate * 100)}%`;
@@ -78,6 +87,7 @@ export function PortalShell() {
   const [caseId, setCaseId] = useState<string | undefined>();
   const [auditHighlight, setAuditHighlight] = useState<string | undefined>();
   const [hydrated, setHydrated] = useState(false);
+  const [railPresence, setRailPresence] = useState<PresenceState | null>(null);
 
   useEffect(() => {
     const stored = loadStoredRole();
@@ -146,6 +156,27 @@ export function PortalShell() {
     return () => window.clearInterval(id);
   }, [hydrated, role, refreshOfficeHealth, refreshPendingDrafts]);
 
+  // Rail presence cue (Should) — Working / Idle / Paused for the hire.
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+    const tick = () => {
+      void fetchEmployeePresence(caseId ? { caseId } : undefined)
+        .then((p) => {
+          if (!cancelled) setRailPresence(p.presence);
+        })
+        .catch(() => {
+          if (!cancelled) setRailPresence(null);
+        });
+    };
+    tick();
+    const id = window.setInterval(tick, 5_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [hydrated, caseId, role, screen]);
+
   function switchRole(next: PortalRole) {
     setRole(next);
     setApiRole(next);
@@ -189,6 +220,7 @@ export function PortalShell() {
   }
 
   const canOps = role === "office_admin" || role === "ops";
+  const railPresenceLabel = presenceLabel(railPresence);
 
   function openHealthTarget() {
     setHealthExpanded((v) => !v);
@@ -212,13 +244,17 @@ export function PortalShell() {
         <div className="rail-product" aria-label="Product">
           AI Employee <span>· office</span>
         </div>
-        <div className="rail-brand">
+        <div
+          className="rail-brand"
+          data-presence={railPresence ?? undefined}
+        >
           <div className="avatar" aria-hidden>
             {employee?.avatarInitial ?? "A"}
           </div>
           <div>
             <div className="name">{employee?.name ?? "Alex"}</div>
             <div className="meta">
+              {railPresenceLabel ? `${railPresenceLabel} · ` : ""}
               {statusLabel(employee?.status)} · Northside
             </div>
           </div>

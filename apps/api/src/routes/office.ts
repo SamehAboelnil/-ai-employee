@@ -7,8 +7,9 @@ import {
 } from "@ai-employee/foundation-channels";
 import { getPack } from "@ai-employee/foundation-contracts";
 import { aggregateOfficeMetrics } from "@ai-employee/foundation-trust";
-import { requireAuth } from "../auth.js";
-import { audit, costMeter } from "../app-context.js";
+import { requireAuth, roleOf } from "../auth.js";
+import { activity, audit, costMeter } from "../app-context.js";
+import { deriveEmployeePresence } from "../employee-presence.js";
 import { buildOfficeHealth } from "../office-health-runtime.js";
 import { store } from "../store.js";
 
@@ -38,6 +39,73 @@ export async function officeRoutes(app: FastifyInstance) {
         id: store.demo.employeeId,
         officeId: store.demo.officeId,
         ...store.employee,
+      };
+    },
+  );
+
+  /**
+   * Employee presence + live-window narrative for Boss/Customer strip.
+   * Auth: employee.read (customers included). Soft labels for customer role.
+   * Optional caseId — customers should pass their Chat case only.
+   */
+  app.get<{
+    Params: { officeId: string };
+    Querystring: { caseId?: string };
+  }>(
+    "/v1/offices/:officeId/employee/presence",
+    { preHandler: requireAuth({ permissions: ["employee.read"] }) },
+    async (req, reply) => {
+      const { officeId } = req.params;
+      if (officeId !== store.demo.officeId) {
+        return reply.code(403).send({ error: "office_forbidden" });
+      }
+
+      const role = roleOf(req) ?? "customer";
+      const employee = store.employee;
+      let activeCaseId: string | null = null;
+      let takenOverBy: string | null = null;
+      let events: Awaited<ReturnType<typeof activity.list>> = [];
+
+      const requested = req.query.caseId?.trim();
+      if (requested) {
+        const row = await store.loadCase(officeId, requested);
+        if (!row) {
+          return reply.code(404).send({ error: "case_not_found" });
+        }
+        // Customers never list cases — they only pass their Chat caseId.
+        // Without caseId they stay idle (no auto-pick of another party's case).
+        activeCaseId = row.id;
+        takenOverBy = row.takenOverBy ?? null;
+        events = await activity.list(officeId, row.id);
+      } else if (role === "office_admin" || role === "ops") {
+        const cases = await store.listCases(officeId);
+        // Prefer a paused case, else most recent by message activity order (list order).
+        const paused = cases.find((c) => c.takenOverBy);
+        const pick = paused ?? cases.at(-1) ?? cases[0];
+        if (pick) {
+          activeCaseId = pick.id;
+          takenOverBy = pick.takenOverBy ?? null;
+          events = await activity.list(officeId, pick.id);
+        }
+      }
+
+      const derived = deriveEmployeePresence({
+        role,
+        employeeStatus: employee.status,
+        takenOverBy,
+        activeCaseId,
+        events,
+      });
+
+      return {
+        employee: {
+          id: store.demo.employeeId,
+          name: employee.name,
+          avatarInitial: employee.avatarInitial,
+          status: employee.status,
+        },
+        ...derived,
+        evaluatedAt: new Date().toISOString(),
       };
     },
   );
