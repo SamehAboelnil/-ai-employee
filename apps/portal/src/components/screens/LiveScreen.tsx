@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { EmployeePresenceStrip } from "@/components/EmployeePresenceStrip";
 import {
   createPolicyDraft,
   fetchActivity,
@@ -14,7 +15,48 @@ import {
   type ActivityEvent,
   type CaseDetail,
   type HitlReleaseResolution,
+  type PresenceState,
+  type PresenceWindowRow,
 } from "@/lib/api";
+
+function formatAud(amount: number): string {
+  return new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency: "AUD",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+function activityToWindowRows(events: ActivityEvent[]): PresenceWindowRow[] {
+  return events.slice(-12).map((e, i) => {
+    let label = e.statusLine ?? e.type;
+    if (e.payload && "hits" in e.payload) {
+      label = `${label} · hits=${String(e.payload.hits)}`;
+    }
+    if (
+      e.type === "agent.paused" &&
+      e.payload &&
+      typeof e.payload.estimatedSpendAud === "number" &&
+      typeof e.payload.spendCapAud === "number"
+    ) {
+      label = `${label} · ${formatAud(e.payload.estimatedSpendAud)} / cap ${formatAud(e.payload.spendCapAud)}`;
+    }
+    return {
+      id: e.id ?? `${e.type}-${i}`,
+      type: e.type,
+      label,
+      at: e.createdAt,
+    };
+  });
+}
+
+const WORKING_ACTIVITY = new Set([
+  "agent.retrieving",
+  "agent.drafting",
+  "tool.kb.retrieve",
+  "tool.kb.cite",
+  "agent.escalating",
+]);
 
 const RELEASE_RESOLUTIONS: { id: HitlReleaseResolution; label: string }[] = [
   { id: "handed_back", label: "Handed back to AI" },
@@ -82,14 +124,6 @@ function resolveSpendCapPause(
       : undefined;
 
   return { active: true, estimatedSpendAud, spendCapAud };
-}
-
-function formatAud(amount: number): string {
-  return new Intl.NumberFormat("en-AU", {
-    style: "currency",
-    currency: "AUD",
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 export function LiveScreen({
@@ -333,16 +367,25 @@ export function LiveScreen({
       ) : null}
 
       {!caseId ? (
-        <div className="empty-state panel-block">
-          <p className="quiet" style={{ margin: 0 }}>
-            No open case yet. Switch to <strong>Customer</strong>, send a Chat
-            message (office hours or refuse prompt), then return here as Boss to
-            take over and coach.
-          </p>
-          <p className="quiet" style={{ margin: "0.65rem 0 0" }}>
-            Boss coaching: Take over → Send as human → <strong>Save as policy</strong>{" "}
-            → Approve & sync on KB Sync (explicit approve — no silent learning).
-          </p>
+        <div className="live-layout">
+          <div className="empty-state panel-block">
+            <p className="quiet" style={{ margin: 0 }}>
+              No open case yet. Switch to <strong>Customer</strong>, send a Chat
+              message (office hours or refuse prompt), then return here as Boss to
+              take over and coach.
+            </p>
+            <p className="quiet" style={{ margin: "0.65rem 0 0" }}>
+              Boss coaching: Take over → Send as human →{" "}
+              <strong>Save as policy</strong> → Approve & sync on KB Sync
+              (explicit approve — no silent learning).
+            </p>
+          </div>
+          <aside className="panel-block">
+            <div style={{ fontWeight: 700, marginBottom: "0.35rem" }}>
+              Agent presence
+            </div>
+            <EmployeePresenceStrip variant="live" employeeName="Alex" />
+          </aside>
         </div>
       ) : (
         <>
@@ -535,56 +578,32 @@ export function LiveScreen({
             </div>
 
             <aside className="panel-block">
-              <div style={{ fontWeight: 700, marginBottom: "0.25rem" }}>
-                Agent activity
+              <div style={{ fontWeight: 700, marginBottom: "0.35rem" }}>
+                Agent presence
               </div>
-              <div
-                className="status-dot"
-                data-tone={
-                  paused ? (spendPause.active ? "danger" : "warn") : "ok"
-                }
-                style={{ marginBottom: "0.85rem" }}
-              >
-                {statusLine}
-              </div>
-              <div className="quiet" style={{ marginBottom: "0.5rem" }}>
+              <div className="quiet" style={{ marginBottom: "0.75rem" }}>
                 Outbound tools {paused ? "paused" : "allowed"} · grounded-only
                 {spendPause.active ? " · spend-cap HITL" : ""}
               </div>
-              <ul className="activity-list">
-                {activity.map((e, i) => (
-                  <li
-                    key={`${e.type}-${i}`}
-                    data-active={highlight === e.type}
-                    data-spend={
-                      e.payload?.reason === "spend_cap" ||
-                      e.payload?.reason === "spend_cap_resolved"
-                        ? "true"
-                        : undefined
-                    }
-                    onClick={() => {
-                      setHighlight(e.type);
-                      onOpenAudit(caseId, e.type);
-                    }}
-                    style={{ cursor: "pointer" }}
-                    title="Open matching audit trail"
-                  >
-                    {e.statusLine ?? e.type}
-                    {e.payload && "hits" in e.payload
-                      ? ` · hits=${String(e.payload.hits)}`
-                      : ""}
-                    {e.payload &&
-                    e.type === "agent.paused" &&
-                    typeof e.payload.estimatedSpendAud === "number" &&
-                    typeof e.payload.spendCapAud === "number"
-                      ? ` · ${formatAud(e.payload.estimatedSpendAud)} / cap ${formatAud(e.payload.spendCapAud)}`
-                      : ""}
-                  </li>
-                ))}
-                {!activity.length ? (
-                  <li className="quiet">No activity yet</li>
-                ) : null}
-              </ul>
+              <EmployeePresenceStrip
+                caseId={caseId}
+                variant="live"
+                employeeName={detail?.employee ?? "Alex"}
+                presenceOverride={
+                  (paused
+                    ? "paused"
+                    : WORKING_ACTIVITY.has(activity.at(-1)?.type ?? "")
+                      ? "working"
+                      : "idle") as PresenceState
+                }
+                statusLineOverride={statusLine}
+                windowOverride={activityToWindowRows(activity)}
+                highlightType={highlight}
+                onRowClick={(type) => {
+                  setHighlight(type);
+                  onOpenAudit(caseId, type);
+                }}
+              />
             </aside>
           </div>
         </>

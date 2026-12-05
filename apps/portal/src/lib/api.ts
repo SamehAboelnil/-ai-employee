@@ -228,6 +228,45 @@ export async function fetchEmployee(): Promise<Employee> {
   );
 }
 
+/** Presence + live-window narrative (AE-68). Soft labels for customer role. */
+export type PresenceState = "working" | "idle" | "paused";
+
+export type PresenceWindowRow = {
+  id?: string;
+  type: string;
+  label: string;
+  at?: string;
+};
+
+export type EmployeePresence = {
+  employee: {
+    id: string;
+    name: string;
+    avatarInitial: string;
+    status: Employee["status"];
+  };
+  presence: PresenceState;
+  statusLine: string;
+  activeCaseId: string | null;
+  window: PresenceWindowRow[];
+  source: "live" | "mock_idle";
+  evaluatedAt: string;
+};
+
+export async function fetchEmployeePresence(args?: {
+  caseId?: string;
+}): Promise<EmployeePresence> {
+  const q = args?.caseId
+    ? `?caseId=${encodeURIComponent(args.caseId)}`
+    : "";
+  return json(
+    await fetch(
+      `${API_BASE}/v1/offices/${DEMO_OFFICE_ID}/employee/presence${q}`,
+      withAuth(),
+    ),
+  );
+}
+
 export async function fetchOfficeHealth(): Promise<{ health: OfficeHealth }> {
   return json(
     await fetch(

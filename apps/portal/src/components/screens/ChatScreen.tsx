@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { EmployeePresenceStrip } from "@/components/EmployeePresenceStrip";
 import {
   formatAedt,
   postChat,
@@ -128,8 +129,19 @@ export function ChatScreen({
     });
   }
 
+  const inFlight = checking || pending;
+
   return (
-    <section className="chat-layout">
+    <section className="chat-layout chat-with-presence">
+      <EmployeePresenceStrip
+        caseId={caseId}
+        chatInFlight={inFlight}
+        employeeName={employeeName}
+        employeeInitial={employeeName.slice(0, 1).toUpperCase()}
+        variant="chat"
+      />
+
+      <div>
       <div className="screen-head">
         <div className="chat-header-row">
           <h1 className="screen-title" style={{ marginBottom: 0 }}>
@@ -140,7 +152,8 @@ export function ChatScreen({
           </span>
         </div>
         <p className="screen-lede">
-          Talk to {employeeName}. Citations stay visible; tool names stay on Live.
+          Talk to {employeeName}. Presence + live window show what they are
+          doing; citations stay visible; tool names stay on Live.
         </p>
       </div>
 
@@ -212,7 +225,7 @@ export function ChatScreen({
             </div>
           ),
         )}
-        {checking || pending ? (
+        {inFlight ? (
           <p className="quiet chat-checking">
             {employeeName} is checking the handbook…
           </p>
@@ -266,6 +279,7 @@ export function ChatScreen({
       ) : null}
 
       {error ? <p className="err">{error}</p> : null}
+      </div>
     </section>
   );
 }
