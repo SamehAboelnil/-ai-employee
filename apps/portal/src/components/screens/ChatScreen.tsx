@@ -30,6 +30,19 @@ type ThreadItem =
       escalateAvailable?: boolean;
     };
 
+const DEMO_PROMPTS = [
+  {
+    id: "grounded",
+    label: "Office hours (grounded)",
+    text: "What are your office hours?",
+  },
+  {
+    id: "refuse",
+    label: "Outside handbook (refuse)",
+    text: "What is the CEO sandwich preference xyzzy?",
+  },
+] as const;
+
 type Props = {
   employeeName: string;
   onCaseOpened: (caseId: string) => void;
@@ -139,7 +152,24 @@ export function ChatScreen({
 
       <div className="chat-thread">
         {thread.length === 0 && !checking ? (
-          <p className="quiet">Say hello — grounded answers cite the handbook.</p>
+          <div className="empty-state">
+            <p className="quiet" style={{ margin: 0 }}>
+              Empty thread — try a demo prompt. Grounded answers cite the
+              handbook; unknown topics refuse (or escalate per Hire policy).
+            </p>
+            <div className="empty-state-actions">
+              {DEMO_PROMPTS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setMessage(p.text)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : null}
         {thread.map((item, i) =>
           item.kind === "customer" ? (

@@ -21,6 +21,7 @@ import {
   ROLE_SCREENS,
   roleLabel,
 } from "@/lib/auth";
+import { DemoOnboardingChecklist } from "@/components/DemoOnboardingChecklist";
 import { AuditScreen } from "@/components/screens/AuditScreen";
 import { ChatScreen } from "@/components/screens/ChatScreen";
 import { HireScreen } from "@/components/screens/HireScreen";
@@ -43,6 +44,7 @@ const LOOP = [
   { id: "traffic", label: "Traffic" },
   { id: "monitor", label: "Monitor" },
   { id: "takeover", label: "Takeover" },
+  { id: "coach", label: "Coach→KB" },
 ] as const;
 
 const HEALTH_POLL_MS = 45_000;
@@ -162,14 +164,23 @@ export function PortalShell() {
     const paused = employee?.status === "paused";
     const healthy =
       employee?.status === "on_duty" || employee?.status === "paused";
+    const coaching =
+      pendingDraftCount > 0 || screen === "kb" || (paused && hasCase);
     return {
       setup: screen === "hire" || Boolean(employee),
       ready: healthy,
       traffic: hasCase || screen === "chat",
       monitor: screen === "live" || screen === "audit",
       takeover: paused,
+      coach: coaching,
     };
-  }, [caseId, employee, screen]);
+  }, [caseId, employee, pendingDraftCount, screen]);
+
+  const kbHealthy = useMemo(() => {
+    if (!officeHealth) return employee?.status === "on_duty";
+    const knowledge = officeHealth.checks.find((c) => c.id === "knowledge");
+    return knowledge?.tone === "green";
+  }, [employee?.status, officeHealth]);
 
   function openAudit(id: string, highlightType?: string) {
     setCaseId(id);
@@ -340,6 +351,18 @@ export function PortalShell() {
           </div>
         </header>
 
+        <div
+          className="demo-banner"
+          role="status"
+          title="Seeded Northside Help Desk — LLM_MODE=mock, KB fixture/mock connectors, channel stubs until credentials"
+        >
+          <strong>Demo office</strong>
+          <span>
+            Northside · Alex · mock LLM/KB · channels stub/sandbox until live
+            credentials (Twilio / Postmark / WABA / Bedrock AU)
+          </span>
+        </div>
+
         {role !== "customer" ? (
           <div className="loop-strip" aria-label="How this works">
             {LOOP.map((step, i) => (
@@ -352,6 +375,15 @@ export function PortalShell() {
         ) : null}
 
         <div className="content">
+          {canOps ? (
+            <DemoOnboardingChecklist
+              employee={employee}
+              pendingDraftCount={pendingDraftCount}
+              caseId={caseId}
+              kbHealthy={kbHealthy}
+              onJump={setScreen}
+            />
+          ) : null}
           {screen === "hire" && canOps ? (
             <HireScreen
               onSaved={() => {

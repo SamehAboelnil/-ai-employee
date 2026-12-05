@@ -336,9 +336,17 @@ export function LiveScreen({
       ) : null}
 
       {!caseId ? (
-        <p className="quiet">
-          No open case yet — send a Chat message as Customer first.
-        </p>
+        <div className="empty-state panel-block">
+          <p className="quiet" style={{ margin: 0 }}>
+            No open case yet. Switch to <strong>Customer</strong>, send a Chat
+            message (office hours or refuse prompt), then return here as Boss to
+            take over and coach.
+          </p>
+          <p className="quiet" style={{ margin: "0.65rem 0 0" }}>
+            Boss coaching: Take over → Send as human → <strong>Save as policy</strong>{" "}
+            → Approve & sync on KB Sync (explicit approve — no silent learning).
+          </p>
+        </div>
       ) : (
         <>
           <div
@@ -449,13 +457,20 @@ export function LiveScreen({
                     : "Agent will pause outbound tools"}
                 </p>
                 {!paused ? (
-                  <button
-                    className="btn-primary"
-                    disabled={pending}
-                    onClick={doTakeover}
-                  >
-                    Take over this case
-                  </button>
+                  <>
+                    <button
+                      className="btn-primary"
+                      disabled={pending}
+                      onClick={doTakeover}
+                    >
+                      Take over this case
+                    </button>
+                    <p className="quiet coaching-tip">
+                      After takeover: reply as Boss, then use{" "}
+                      <strong>Save as policy</strong> on that reply to draft KB —
+                      Approve & sync on KB Sync makes it citeable.
+                    </p>
+                  </>
                 ) : (
                   <div>
                     <p style={{ marginTop: 0 }}>
@@ -475,6 +490,10 @@ export function LiveScreen({
                           <strong>{detail?.case.takenOverBy}</strong>
                         </>
                       )}
+                    </p>
+                    <p className="quiet coaching-tip" style={{ marginTop: 0 }}>
+                      Boss coaching loop: Send as human → Save as policy on the
+                      reply bubble → review draft on KB Sync → Approve & sync.
                     </p>
                     <div className="field">
                       <label htmlFor="human-msg">Reply as human</label>

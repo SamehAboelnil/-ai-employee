@@ -277,15 +277,44 @@ export function HireScreen({ onSaved }: Props) {
                         ? "Email"
                         : "Email (stub)"
                     : label;
+            const tone =
+              status === "connected" ||
+              status === "sandbox" ||
+              status === "mailpit"
+                ? "ok"
+                : status === "stub" || status === "—"
+                  ? "warn"
+                  : undefined;
+            const credentialHint =
+              key === "portal"
+                ? "Always on for local demo — no external credentials."
+                : key === "sms"
+                  ? status === "connected" || status === "sandbox"
+                    ? "Twilio wired (sandbox OK for pilot rehearsals)."
+                    : "Stub until Twilio creds in .env — see credentials checklist."
+                  : key === "email"
+                    ? status === "connected" || status === "mailpit"
+                      ? "Mailpit/SMTP local path — Postmark for production."
+                      : "Stub until email provider creds — bind an office inbox you already own."
+                    : status === "sandbox"
+                      ? "Twilio WhatsApp sandbox — production WABA is credential-gated."
+                      : "Spike/stub until WABA — portal + SMS + email still hit Foundation exit.";
             return (
-              <div className="connect-row" key={key}>
-                <span>{displayLabel}</span>
-                <span className="status-dot" data-tone="ok">
-                  {status}
-                </span>
+              <div className="connect-row connect-row--stacked" key={key}>
+                <div className="connect-row-main">
+                  <span>{displayLabel}</span>
+                  <span className="status-dot" data-tone={tone}>
+                    {status}
+                  </span>
+                </div>
+                <p className="quiet connect-row-hint">{credentialHint}</p>
               </div>
             );
           })}
+          <p className="quiet" style={{ marginTop: "0.55rem", fontSize: "0.85rem" }}>
+            Live Twilio / Postmark / WhatsApp WABA / Bedrock AU stay behind the
+            credentials checklist — Save & sync still works on stubs for demo.
+          </p>
         </div>
 
         <div style={{ margin: "0.5rem 0 1rem" }}>
