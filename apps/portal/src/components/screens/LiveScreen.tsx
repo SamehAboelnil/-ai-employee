@@ -15,9 +15,17 @@ import {
   type ActivityEvent,
   type CaseDetail,
   type HitlReleaseResolution,
+  type PresenceActiveCase,
   type PresenceState,
   type PresenceWindowRow,
 } from "@/lib/api";
+import {
+  caseTitle,
+  customerPersonaLabel,
+  hitlHumanLabel,
+  pickPreferredLiveCase,
+  type LiveCaseListItem,
+} from "@/lib/live-case";
 
 function formatAud(amount: number): string {
   return new Intl.NumberFormat("en-AU", {
@@ -76,13 +84,7 @@ type Props = {
   role: "office_admin" | "ops";
 };
 
-type CaseListItem = {
-  id: string;
-  customerRef: string;
-  channel: string;
-  messageCount: number;
-  takenOverBy: string | null;
-};
+type CaseListItem = LiveCaseListItem;
 
 /** Detect spend-cap HITL pause from Live activity / takeover actor (generic copy only). */
 function resolveSpendCapPause(
@@ -148,6 +150,8 @@ export function LiveScreen({
   const [releaseResolution, setReleaseResolution] =
     useState<HitlReleaseResolution>("handed_back");
   const [pending, startTransition] = useTransition();
+  /** Chip click locks selection so demo auto-prefer won't steal focus. */
+  const [casePickLocked, setCasePickLocked] = useState(false);
 
   useEffect(() => {
     void listPolicyDrafts()
@@ -175,10 +179,30 @@ export function LiveScreen({
   useEffect(() => {
     void refreshCases()
       .then((listed) => {
-        if (!caseId && listed[0]) onCaseChange(listed[0].id);
+        if (!listed.length) return;
+        const current = caseId
+          ? listed.find((c) => c.id === caseId)
+          : undefined;
+        const pick = pickPreferredLiveCase(listed);
+        if (!pick) return;
+        // No selection / stale id → preferred (paused first, else most recent).
+        if (!caseId || !current) {
+          onCaseChange(pick.id);
+          return;
+        }
+        // After demo-customers: promote newest HITL pause over an open Chat case
+        // unless Boss already picked a chip.
+        if (
+          !casePickLocked &&
+          !current.takenOverBy &&
+          pick.takenOverBy &&
+          pick.id !== caseId
+        ) {
+          onCaseChange(pick.id);
+        }
       })
       .catch((err) => setError(String(err)));
-  }, [caseId, onCaseChange, refreshCases]);
+  }, [caseId, casePickLocked, onCaseChange, refreshCases]);
 
   useEffect(() => {
     if (!caseId) return;
@@ -248,6 +272,29 @@ export function LiveScreen({
   }, [caseId, refresh, refreshCases]);
 
   const paused = Boolean(detail?.case.takenOverBy);
+  const humanLabel = hitlHumanLabel(detail?.case.takenOverBy);
+  const persona =
+    customerPersonaLabel(detail?.case.customerRef) ??
+    cases.find((c) => c.id === caseId)?.persona ??
+    null;
+  const activeCaseMeta: PresenceActiveCase | null =
+    caseId && detail
+      ? {
+          id: caseId,
+          channel: detail.case.channel,
+          customerRef: detail.case.customerRef,
+          persona,
+          title:
+            cases.find((c) => c.id === caseId)?.title ??
+            caseTitle({
+              customerRef: detail.case.customerRef,
+              channel: detail.case.channel,
+              persona,
+            }),
+          takenOverBy: detail.case.takenOverBy ?? null,
+          takenOverByLabel: humanLabel,
+        }
+      : null;
   const spendPause = useMemo(
     () => resolveSpendCapPause(activity, detail?.case.takenOverBy),
     [activity, detail?.case.takenOverBy],
@@ -260,15 +307,13 @@ export function LiveScreen({
         activity.filter((e) => e.statusLine).at(-1)?.statusLine ?? "",
       ));
 
-  const statusLine =
-    activity.filter((e) => e.statusLine).at(-1)?.statusLine ??
-    (paused
-      ? spendPause.active
-        ? "Paused — spend-cap approval"
-        : softEscalatePause
-          ? "Paused — escalated to human"
-          : "Paused — human takeover"
-      : "Listening");
+  const statusLine = paused
+    ? spendPause.active
+      ? `Paused — HITL · ${humanLabel ?? "Office Admin"} · spend-cap`
+      : softEscalatePause
+        ? `Paused — HITL · ${humanLabel ?? "Boss"} (escalated)`
+        : `Paused — HITL · ${humanLabel ?? "Boss"}`
+    : (activity.filter((e) => e.statusLine).at(-1)?.statusLine ?? "Listening");
 
   function doTakeover() {
     if (!caseId) return;
@@ -350,19 +395,36 @@ export function LiveScreen({
         </p>
       </div>
 
-      {cases.length > 1 ? (
+      {cases.length > 0 ? (
         <div className="chip-row">
-          {cases.map((c) => (
-            <button
-              key={c.id}
-              className="btn-secondary"
-              data-active={c.id === caseId}
-              onClick={() => onCaseChange(c.id)}
-            >
-              {c.customerRef} · {c.channel}
-              {c.takenOverBy ? " · paused" : ""}
-            </button>
-          ))}
+          {cases.map((c) => {
+            const label =
+              c.title ??
+              caseTitle({
+                customerRef: c.customerRef,
+                channel: c.channel,
+                persona: c.persona ?? customerPersonaLabel(c.customerRef),
+              });
+            const human =
+              c.takenOverByLabel ?? hitlHumanLabel(c.takenOverBy) ?? null;
+            return (
+              <button
+                key={c.id}
+                className="btn-secondary"
+                data-active={c.id === caseId}
+                onClick={() => {
+                  setCasePickLocked(true);
+                  onCaseChange(c.id);
+                }}
+                title={`${c.id}${c.takenOverBy ? ` · HITL ${human}` : ""}`}
+              >
+                {label}
+                {c.takenOverBy
+                  ? ` · paused · ${human ?? "human"}`
+                  : ""}
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
@@ -372,7 +434,7 @@ export function LiveScreen({
             <p className="quiet" style={{ margin: 0 }}>
               No open case yet. Switch to <strong>Customer</strong>, send a Chat
               message (office hours or refuse prompt), then return here as Boss to
-              take over and coach.
+              take over and coach — or run <code>make demo-customers</code>.
             </p>
             <p className="quiet" style={{ margin: "0.65rem 0 0" }}>
               Boss coaching: Take over → Send as human →{" "}
@@ -390,9 +452,21 @@ export function LiveScreen({
       ) : (
         <>
           <div className="case-chrome">
-            <code>{caseId.slice(0, 8)}…</code>
-            <span className="quiet">{detail?.case.channel}</span>
-            <span className="quiet">{detail?.case.customerRef}</span>
+            <code title={caseId}>{caseId.slice(0, 8)}…</code>
+            <span className="case-chrome-title">
+              {activeCaseMeta?.title ??
+                caseTitle({
+                  customerRef: detail?.case.customerRef ?? "—",
+                  channel: detail?.case.channel ?? "—",
+                  persona,
+                })}
+            </span>
+            <span className="quiet">Channel · {detail?.case.channel}</span>
+            {persona ? (
+              <span className="quiet">Customer · {persona}</span>
+            ) : (
+              <span className="quiet">{detail?.case.customerRef}</span>
+            )}
             <span
               className="status-dot"
               data-tone={paused ? (spendPause.active ? "danger" : "warn") : "ok"}
@@ -400,8 +474,8 @@ export function LiveScreen({
             >
               {paused
                 ? spendPause.active
-                  ? "Agent paused · spend-cap"
-                  : "Agent paused"
+                  ? `Paused · ${humanLabel ?? "Office Admin"} · spend-cap`
+                  : `Paused · ${humanLabel ?? "Boss"} (HITL)`
                 : "AI active"}
             </span>
             <span className="quiet">Policy · grounded-only</span>
@@ -479,13 +553,13 @@ export function LiveScreen({
               >
                 <div style={{ fontWeight: 650, marginBottom: "0.35rem" }}>
                   {spendPause.active
-                    ? "Spend-cap pause"
-                    : "Human takeover"}
+                    ? "Spend-cap HITL pause"
+                    : "HITL takeover"}
                 </div>
                 <p className="quiet" style={{ marginTop: 0 }}>
                   {spendPause.active
                     ? "Pack spend gate opened Foundation HITL. Review the amount, then release to resume the agent."
-                    : "Agent will pause outbound tools"}
+                    : "Paused means a human (Boss / Office Admin) has taken over — outbound tools stay paused."}
                 </p>
                 {!paused ? (
                   <>
@@ -507,18 +581,13 @@ export function LiveScreen({
                     <p style={{ marginTop: 0 }}>
                       {spendPause.active ? (
                         <>
-                          Paused for spend-cap approval
-                          {detail?.case.takenOverBy ? (
-                            <>
-                              {" "}
-                              · actor <strong>{detail.case.takenOverBy}</strong>
-                            </>
-                          ) : null}
+                          Paused for spend-cap approval ·{" "}
+                          <strong>{humanLabel ?? "Office Admin"}</strong>
                         </>
                       ) : (
                         <>
-                          Taken over by{" "}
-                          <strong>{detail?.case.takenOverBy}</strong>
+                          HITL takeover ·{" "}
+                          <strong>{humanLabel ?? "Boss"}</strong>
                         </>
                       )}
                     </p>
@@ -582,8 +651,10 @@ export function LiveScreen({
                 Agent presence
               </div>
               <div className="quiet" style={{ marginBottom: "0.75rem" }}>
-                Outbound tools {paused ? "paused" : "allowed"} · grounded-only
-                {spendPause.active ? " · spend-cap HITL" : ""}
+                Outbound tools {paused ? "paused (HITL)" : "allowed"} ·
+                grounded-only
+                {spendPause.active ? " · spend-cap" : ""}
+                {paused && humanLabel ? ` · ${humanLabel}` : ""}
               </div>
               <EmployeePresenceStrip
                 caseId={caseId}
@@ -597,6 +668,8 @@ export function LiveScreen({
                       : "idle") as PresenceState
                 }
                 statusLineOverride={statusLine}
+                humanLabelOverride={paused ? humanLabel : null}
+                activeCaseOverride={activeCaseMeta}
                 windowOverride={activityToWindowRows(activity)}
                 highlightType={highlight}
                 onRowClick={(type) => {

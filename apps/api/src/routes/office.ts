@@ -10,6 +10,11 @@ import { aggregateOfficeMetrics } from "@ai-employee/foundation-trust";
 import { requireAuth, roleOf } from "../auth.js";
 import { activity, audit, costMeter } from "../app-context.js";
 import { deriveEmployeePresence } from "../employee-presence.js";
+import {
+  activeCaseView,
+  pickPreferredLiveCase,
+  sortCasesForLive,
+} from "../live-case-clarity.js";
 import { buildOfficeHealth } from "../office-health-runtime.js";
 import { store } from "../store.js";
 
@@ -64,6 +69,7 @@ export async function officeRoutes(app: FastifyInstance) {
       const employee = store.employee;
       let activeCaseId: string | null = null;
       let takenOverBy: string | null = null;
+      let activeCase: ReturnType<typeof activeCaseView> | null = null;
       let events: Awaited<ReturnType<typeof activity.list>> = [];
 
       const requested = req.query.caseId?.trim();
@@ -76,15 +82,30 @@ export async function officeRoutes(app: FastifyInstance) {
         // Without caseId they stay idle (no auto-pick of another party's case).
         activeCaseId = row.id;
         takenOverBy = row.takenOverBy ?? null;
+        activeCase = activeCaseView({
+          id: row.id,
+          channel: row.channel,
+          customerRef: row.customerRef,
+          takenOverBy,
+        });
         events = await activity.list(officeId, row.id);
       } else if (role === "office_admin" || role === "ops") {
-        const cases = await store.listCases(officeId);
-        // Prefer a paused case, else most recent by message activity order (list order).
-        const paused = cases.find((c) => c.takenOverBy);
-        const pick = paused ?? cases.at(-1) ?? cases[0];
+        const caseRows = await store.listCases(officeId);
+        const withCounts = await Promise.all(
+          caseRows.map(async (c) => ({
+            id: c.id,
+            channel: c.channel,
+            customerRef: c.customerRef,
+            takenOverBy: c.takenOverBy ?? null,
+            messageCount: (await store.listMessages(officeId, c.id)).length,
+          })),
+        );
+        // Prefer most recent paused (HITL), else most recent open by activity.
+        const pick = pickPreferredLiveCase(withCounts);
         if (pick) {
           activeCaseId = pick.id;
           takenOverBy = pick.takenOverBy ?? null;
+          activeCase = activeCaseView(pick);
           events = await activity.list(officeId, pick.id);
         }
       }
@@ -105,6 +126,7 @@ export async function officeRoutes(app: FastifyInstance) {
           status: employee.status,
         },
         ...derived,
+        activeCase,
         evaluatedAt: new Date().toISOString(),
       };
     },
@@ -166,17 +188,29 @@ export async function officeRoutes(app: FastifyInstance) {
         return reply.code(403).send({ error: "office_forbidden" });
       }
       const caseRows = await store.listCases(req.params.officeId);
-      const cases = await Promise.all(
-        caseRows.map(async (c) => ({
-          id: c.id,
-          channel: c.channel,
-          customerRef: c.customerRef,
-          takenOverBy: c.takenOverBy ?? null,
-          messageCount: (await store.listMessages(req.params.officeId, c.id))
-            .length,
-        })),
+      const enriched = await Promise.all(
+        caseRows.map(async (c) => {
+          const takenOverBy = c.takenOverBy ?? null;
+          const view = activeCaseView({
+            id: c.id,
+            channel: c.channel,
+            customerRef: c.customerRef,
+            takenOverBy,
+          });
+          return {
+            id: c.id,
+            channel: c.channel,
+            customerRef: c.customerRef,
+            takenOverBy,
+            takenOverByLabel: view.takenOverByLabel,
+            persona: view.persona,
+            title: view.title,
+            messageCount: (await store.listMessages(req.params.officeId, c.id))
+              .length,
+          };
+        }),
       );
-      return { cases };
+      return { cases: sortCasesForLive(enriched) };
     },
   );
 

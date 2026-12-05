@@ -238,6 +238,16 @@ export type PresenceWindowRow = {
   at?: string;
 };
 
+export type PresenceActiveCase = {
+  id: string;
+  channel: string;
+  customerRef: string;
+  persona: string | null;
+  title: string;
+  takenOverBy: string | null;
+  takenOverByLabel: string | null;
+};
+
 export type EmployeePresence = {
   employee: {
     id: string;
@@ -248,6 +258,8 @@ export type EmployeePresence = {
   presence: PresenceState;
   statusLine: string;
   activeCaseId: string | null;
+  /** Case used for derivation — id/title/channel/persona + HITL human when known. */
+  activeCase?: PresenceActiveCase | null;
   window: PresenceWindowRow[];
   source: "live" | "mock_idle";
   evaluatedAt: string;
@@ -378,6 +390,9 @@ export async function listCases(): Promise<{
     channel: string;
     customerRef: string;
     takenOverBy: string | null;
+    takenOverByLabel?: string | null;
+    persona?: string | null;
+    title?: string;
     messageCount: number;
   }[];
 }> {

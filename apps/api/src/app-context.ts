@@ -21,6 +21,7 @@ import {
 } from "@ai-employee/packs-boot";
 import { createCostMeter } from "./cost-meter-runtime.js";
 import { createChatRetriever } from "./knowledge-runtime.js";
+import { hitlHumanLabel } from "./live-case-clarity.js";
 import { enqueueChannelSend } from "./outbox-runtime.js";
 import {
   createRuntimeStore,
@@ -125,12 +126,13 @@ function buildAgent(): GenericAgent {
         type: "hitl.takeover",
         payload: { reason },
       });
+      const human = hitlHumanLabel(actor) ?? "Boss";
       await activity.emit({
         officeId,
         caseId,
         turnId: "00000000-0000-4000-8000-000000000000",
         type: "agent.paused",
-        statusLine: "Paused — escalated to human",
+        statusLine: `Paused — HITL · ${human} (escalated)`,
         payload: { actor, reason },
       });
     },
