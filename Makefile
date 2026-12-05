@@ -1,5 +1,5 @@
 .PHONY: help up down install build migrate proto eval eval-grounding eval-property test typecheck lint check-forbidden smoke seed \
-	dev-api dev-worker dev-portal
+	demo-customers dev-api dev-worker dev-portal
 
 help:
 	@echo "AI Employee — Foundation M0"
@@ -15,6 +15,9 @@ help:
 	@echo "  make dev-api         API :3001"
 	@echo "  make dev-worker      Worker :3002 (needed when OUTBOX_MODE=postgres)"
 	@echo "  make dev-portal      Portal :3000"
+	@echo ""
+	@echo "Demo"
+	@echo "  make demo-customers  Named customer personas → local API (Chat/Live/presence)"
 	@echo ""
 	@echo "Checks"
 	@echo "  make smoke           Happy-path smoke (mock LLM; no AWS)"
@@ -56,6 +59,10 @@ dev-portal:
 
 smoke:
 	pnpm smoke
+
+# Requires make dev-api (and ideally dev-portal) already running so Chat/Live/presence share the process.
+demo-customers:
+	DEMO_CUSTOMERS_EXTERNAL_API=1 pnpm demo:customers
 
 eval-grounding:
 	pnpm --filter @ai-employee/foundation-agent... build
