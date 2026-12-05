@@ -309,24 +309,21 @@ export function LiveScreen({
 
   return (
     <section>
-      <h1 className="screen-title">Live</h1>
-      <p className="screen-lede">
-        Watch the open case. Transcript centre; agent activity on the right.
-      </p>
+      <div className="screen-head">
+        <h1 className="screen-title">Live</h1>
+        <p className="screen-lede">
+          Watch the open case. Transcript centre; agent activity on the right.
+        </p>
+      </div>
 
       {cases.length > 1 ? (
-        <div style={{ marginBottom: "1rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div className="chip-row">
           {cases.map((c) => (
             <button
               key={c.id}
               className="btn-secondary"
               data-active={c.id === caseId}
               onClick={() => onCaseChange(c.id)}
-              style={
-                c.id === caseId
-                  ? { borderColor: "var(--accent)", color: "var(--accent-deep)" }
-                  : undefined
-              }
             >
               {c.customerRef} · {c.channel}
               {c.takenOverBy ? " · paused" : ""}
@@ -349,21 +346,14 @@ export function LiveScreen({
         </div>
       ) : (
         <>
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.75rem 1.25rem",
-              marginBottom: "1rem",
-              alignItems: "center",
-            }}
-          >
+          <div className="case-chrome">
             <code>{caseId.slice(0, 8)}…</code>
             <span className="quiet">{detail?.case.channel}</span>
             <span className="quiet">{detail?.case.customerRef}</span>
             <span
               className="status-dot"
               data-tone={paused ? (spendPause.active ? "danger" : "warn") : "ok"}
+              data-pulse={!paused ? "true" : undefined}
             >
               {paused
                 ? spendPause.active
@@ -397,9 +387,7 @@ export function LiveScreen({
           <div className="live-layout">
             <div>
               <div className="panel-block" style={{ marginBottom: "1rem" }}>
-                <div className="quiet" style={{ marginBottom: "0.75rem" }}>
-                  Transcript
-                </div>
+                <div className="section-label">Transcript</div>
                 <div className="chat-thread">
                   {detail?.messages.map((m) => {
                     const isHumanOutbound =
@@ -547,7 +535,7 @@ export function LiveScreen({
             </div>
 
             <aside className="panel-block">
-              <div style={{ fontWeight: 650, marginBottom: "0.25rem" }}>
+              <div style={{ fontWeight: 700, marginBottom: "0.25rem" }}>
                 Agent activity
               </div>
               <div

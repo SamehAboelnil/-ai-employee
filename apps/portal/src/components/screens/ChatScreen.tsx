@@ -129,26 +129,20 @@ export function ChatScreen({
   }
 
   return (
-    <section>
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "0.5rem 1rem",
-          alignItems: "baseline",
-          marginBottom: "0.35rem",
-        }}
-      >
-        <h1 className="screen-title" style={{ marginBottom: 0 }}>
-          Chat with {employeeName} · portal
-        </h1>
-        <span className="status-dot" data-tone="ok">
-          AI disclosed
-        </span>
+    <section className="chat-layout">
+      <div className="screen-head">
+        <div className="chat-header-row">
+          <h1 className="screen-title" style={{ marginBottom: 0 }}>
+            Chat with {employeeName} · portal
+          </h1>
+          <span className="status-dot" data-tone="ok">
+            AI disclosed
+          </span>
+        </div>
+        <p className="screen-lede">
+          Talk to {employeeName}. Citations stay visible; tool names stay on Live.
+        </p>
       </div>
-      <p className="screen-lede">
-        Talk to {employeeName}. Citations stay visible; tool names stay on Live.
-      </p>
 
       <div className="chat-thread">
         {thread.length === 0 && !checking ? (
@@ -198,7 +192,7 @@ export function ChatScreen({
               {item.citations.length ? (
                 <div className="sources">
                   Sources ·{" "}
-                  {item.citations.map((c, idx) => (
+                  {item.citations.map((c) => (
                     <button
                       key={c.chunkId}
                       className="btn-secondary"
@@ -211,7 +205,6 @@ export function ChatScreen({
                     >
                       {c.title}
                       {c.anchor ? ` · §${c.anchor}` : ""}
-                      {idx < item.citations.length - 1 ? "" : ""}
                     </button>
                   ))}
                 </div>
@@ -220,11 +213,13 @@ export function ChatScreen({
           ),
         )}
         {checking || pending ? (
-          <p className="quiet">{employeeName} is checking the handbook…</p>
+          <p className="quiet chat-checking">
+            {employeeName} is checking the handbook…
+          </p>
         ) : null}
       </div>
 
-      <div className="field" style={{ maxWidth: 560 }}>
+      <div className="field chat-composer">
         <label htmlFor="chat-msg">Message {employeeName}</label>
         <textarea
           id="chat-msg"
@@ -250,8 +245,8 @@ export function ChatScreen({
       </div>
 
       {drawer ? (
-        <div className="panel-block" style={{ marginTop: "1rem", maxWidth: 560 }}>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
+        <div className="panel-block">
+          <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem" }}>
             <strong>
               {drawer.title}
               {drawer.anchor ? ` · §${drawer.anchor}` : ""}

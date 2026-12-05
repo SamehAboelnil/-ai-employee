@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { Source_Sans_3, Source_Serif_4 } from "next/font/google";
+import { Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
 
-const body = Source_Sans_3({
+const body = Manrope({
   subsets: ["latin"],
   variable: "--font-body-loaded",
   display: "swap",
 });
 
-const display = Source_Serif_4({
+const display = Fraunces({
   subsets: ["latin"],
   variable: "--font-display-loaded",
   display: "swap",
@@ -17,7 +17,7 @@ const display = Source_Serif_4({
 export const metadata: Metadata = {
   title: "AI Employee — Northside Help Desk",
   description:
-    "Foundation M0 portal — hire, KB sync, chat, live agent activity, audit",
+    "Foundation portal — hire a named digital employee, ground on KB, chat with citations, Live HITL, audit",
 };
 
 export default function RootLayout({
@@ -30,7 +30,8 @@ export default function RootLayout({
       <body
         style={
           {
-            ["--font-body" as string]: "var(--font-body-loaded), 'Segoe UI', sans-serif",
+            ["--font-body" as string]:
+              "var(--font-body-loaded), 'Segoe UI', sans-serif",
             ["--font-display" as string]:
               "var(--font-display-loaded), Georgia, serif",
           } as React.CSSProperties
